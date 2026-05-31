@@ -1,17 +1,20 @@
+// lib/screens/home_screen.dart
+
 import 'dart:math';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'package:whale_music/screens/album_details_screen.dart';
-import 'package:whale_music/screens/player_screen.dart';
-import 'package:whale_music/screens/search_screen.dart'; // Importa a tela de busca
-import 'package:whale_music/services/audio_handler.dart';
-import 'package:whale_music/services/service_locator.dart';
-import 'package:whale_music/widgets/app_drawer.dart';
-import 'package:whale_music/widgets/glass_container.dart';
-
-enum HomeViewType { albums, artists, songs }
+import '../services/audio_handler.dart';
+import 'player_screen.dart';
+import 'album_details_screen.dart';
+import 'search_screen.dart';
+import '../widgets/app_drawer.dart';
+import '../widgets/glass_container.dart';
+import '../widgets/mini_player.dart';
+import '../widgets/song_options_sheet.dart';
+import '../widgets/favorite_button.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -22,18 +25,33 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final OnAudioQuery _audioQuery = OnAudioQuery();
-  final audioHandler = getIt<MyAudioHandler>();
-  HomeViewType _currentView = HomeViewType.albums;
+  final audioHandler = GetIt.instance<MyAudioHandler>();
   
+  HomeViewType _currentView = HomeViewType.albums;
+  final TextEditingController _searchController = TextEditingController();
+  String _searchQuery = "";
+
   List<SongModel> _songs = [];
   List<AlbumModel> _albums = [];
   List<ArtistModel> _artists = [];
+  List<GenreModel> _genres = [];
   bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
+    _searchController.addListener(() {
+      setState(() {
+        _searchQuery = _searchController.text.toLowerCase();
+      });
+    });
     requestPermissionsAndFetch();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   void requestPermissionsAndFetch() async {
@@ -42,158 +60,277 @@ class _HomeScreenState extends State<HomeScreen> {
       _songs = await _audioQuery.querySongs();
       _albums = await _audioQuery.queryAlbums(sortType: AlbumSortType.ARTIST);
       _artists = await _audioQuery.queryArtists();
+      _genres = await _audioQuery.queryGenres();
       if (mounted) setState(() { _isLoading = false; });
     } else {
       if (mounted) setState(() { _isLoading = false; });
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      drawer: AppDrawer(audioHandler: audioHandler),
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: GlassContainer(
-          borderRadius: 50,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // --- AQUI VAI O SEU LOGO ---
-                // Se você adicionou o arquivo em assets/logo.png, descomente a linha abaixo:
-                // Image.asset('assets/logo.png', height: 24),
-                // Se não, use este ícone como placeholder:
-                const Icon(Icons.music_note, size: 20, color: Colors.blueAccent),
-                const SizedBox(width: 8),
-                const Text("Whale Music", style: TextStyle(fontWeight: FontWeight.bold)),
-              ],
-            ),
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 16.0),
-            child: GlassContainer(
-              borderRadius: 50,
-              child: IconButton(
-                icon: const Icon(Icons.search, color: Colors.white),
-                onPressed: () {
-                  Navigator.push(context, MaterialPageRoute(builder: (context) => const SearchScreen()));
-                },
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : CustomScrollView(
-              slivers: [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16.0, kToolbarHeight + 40, 16.0, 0),
-                    child: Text("Sugestão", style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
+  void _showRandomArtist() {
+    if (_artists.isEmpty) return;
+    final random = Random();
+    final artist = _artists[random.nextInt(_artists.length)];
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1C1C1E),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text("Descubra este Artista!", style: TextStyle(color: Colors.white70, fontSize: 14)),
+            const SizedBox(height: 15),
+            SizedBox(
+              height: 120,
+              width: 120,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(60),
+                child: QueryArtworkWidget(
+                  id: artist.id,
+                  type: ArtworkType.ARTIST,
+                  artworkFit: BoxFit.cover,
+                  nullArtworkWidget: Container(
+                    color: Colors.white10,
+                    child: const Icon(Icons.person, size: 60, color: Colors.white24),
                   ),
                 ),
-                SliverToBoxAdapter(child: _buildSuggestionCard()),
-                _buildViewSelector(),
-                _buildCurrentView(),
-              ],
+              ),
             ),
-    );
-  }
-  
-  // ... Resto do arquivo (widgets _buildViewSelector, _buildCurrentView, etc.)
-  // (Você pode manter os mesmos que já estavam funcionando do código anterior)
-  // ...
-  
-   Widget _buildViewSelector() {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16.0, 24.0, 8.0, 16.0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(_getViewTitle(), style: Theme.of(context).textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.bold)),
-            PopupMenuButton<HomeViewType>(
-              onSelected: (HomeViewType result) {
-                setState(() { _currentView = result; });
+            const SizedBox(height: 15),
+            Text(artist.artist, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold), textAlign: TextAlign.center),
+            const SizedBox(height: 6),
+            Text("${artist.numberOfTracks} Músicas • ${artist.numberOfAlbums} Álbuns", style: const TextStyle(color: Colors.grey, fontSize: 13)),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.white12,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+              ),
+              onPressed: () async {
+                Navigator.pop(context);
+                List<SongModel> songs = await _audioQuery.queryAudiosFrom(AudiosFromType.ARTIST_ID, artist.id);
+                if (songs.isNotEmpty) {
+                  await audioHandler.loadPlaylist(songs);
+                  await audioHandler.setShuffleMode(AudioServiceShuffleMode.all);
+                  audioHandler.skipToQueueItem(0);
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
+                }
               },
-              itemBuilder: (BuildContext context) => <PopupMenuEntry<HomeViewType>>[
-                const PopupMenuItem<HomeViewType>(value: HomeViewType.albums, child: Text('Álbuns')),
-                const PopupMenuItem<HomeViewType>(value: HomeViewType.artists, child: Text('Artistas')),
-                const PopupMenuItem<HomeViewType>(value: HomeViewType.songs, child: Text('Músicas')),
-              ],
-              icon: const Icon(Icons.arrow_forward_ios, size: 18),
-            ),
+              child: const Text("Ouvir Agora", style: TextStyle(color: Colors.white)),
+            )
           ],
         ),
       ),
     );
   }
 
-  String _getViewTitle() {
-    switch (_currentView) {
-      case HomeViewType.artists: return 'Artistas';
-      case HomeViewType.songs: return 'Músicas';
-      case HomeViewType.albums:
-      default: return 'Álbuns';
+  @override
+  Widget build(BuildContext context) {
+    // Retorno ao uso do Stack para manter o MiniPlayer flutuando (estilo Glassmorphism real)
+    return Scaffold(
+      drawer: AppDrawer(audioHandler: audioHandler),
+      backgroundColor: const Color(0xFF121214),
+      body: Stack(
+        children: [
+          _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SafeArea(
+                  child: CustomScrollView(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16.0),
+                          child: Row(
+                            children: [
+                              Builder(
+                                builder: (context) => GlassContainer(
+                                  borderRadius: 50,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.menu, color: Colors.white),
+                                    onPressed: () => Scaffold.of(context).openDrawer(),
+                                  ),
+                                ),
+                              ),
+                              const Spacer(),
+                              GlassContainer(
+                                borderRadius: 50,
+                                child: IconButton(
+                                  icon: const Icon(Icons.casino, color: Colors.white),
+                                  onPressed: _showRandomArtist,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                          child: GlassContainer(
+                            borderRadius: 16,
+                            child: TextField(
+                              controller: _searchController,
+                              style: const TextStyle(color: Colors.white),
+                              readOnly: true,
+                              onTap: () {
+                                Navigator.push(context, MaterialPageRoute(builder: (context) => const SearchScreen()));
+                              },
+                              decoration: const InputDecoration(
+                                hintText: "Buscar músicas, álbuns, artistas...",
+                                hintStyle: TextStyle(color: Colors.white38),
+                                prefixIcon: Icon(Icons.search, color: Colors.white54),
+                                border: InputBorder.none,
+                                contentPadding: EdgeInsets.symmetric(vertical: 14),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      if (_searchQuery.isEmpty) ...[
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
+                            child: Text("Sugestão Aleatória", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                        SliverToBoxAdapter(child: _buildSuggestionCard()),
+                      ],
+
+                      _buildViewSelector(),
+                      _buildCurrentFilteredView(),
+                      
+                      // Espaço generoso no final para a lista rolar por trás do reprodutor flutuante
+                      const SliverToBoxAdapter(child: SizedBox(height: 100)), 
+                    ],
+                  ),
+                ),
+          
+          // O MiniPlayer Flutuante (Glassmorphism Ativo)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: MiniPlayer(audioHandler: audioHandler),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildViewSelector() {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 12.0),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: HomeViewType.values.map((type) {
+              final isSelected = _currentView == type;
+              return Padding(
+                padding: const EdgeInsets.only(right: 8.0),
+                child: GestureDetector(
+                  onTap: () => setState(() => _currentView = type),
+                  child: Opacity(
+                    opacity: isSelected ? 1.0 : 0.5,
+                    child: GlassContainer(
+                      borderRadius: 20,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                        child: Text(
+                          _getTypeLabel(type),
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.white60,
+                            fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _getTypeLabel(HomeViewType type) {
+    switch (type) {
+      case HomeViewType.albums: return "Álbuns";
+      case HomeViewType.artists: return "Artistas";
+      case HomeViewType.songs: return "Músicas";
+      case HomeViewType.genres: return "Gêneros";
     }
   }
 
-  Widget _buildCurrentView() {
+  Widget _buildCurrentFilteredView() {
+    final query = _searchQuery.toLowerCase();
     switch (_currentView) {
-      case HomeViewType.artists: return _buildArtistList();
-      case HomeViewType.songs: return _buildSongList();
       case HomeViewType.albums:
-      default: return _buildAlbumGrid();
+        final filtered = _albums.where((a) => a.album.toLowerCase().contains(query)).toList();
+        return _buildAlbumGrid(filtered);
+      case HomeViewType.artists:
+        final filtered = _artists.where((a) => a.artist.toLowerCase().contains(query)).toList();
+        return _buildArtistList(filtered);
+      case HomeViewType.songs:
+        final filtered = _songs.where((s) => s.title.toLowerCase().contains(query) && !s.data.contains('WhatsApp')).toList();
+        return _buildSongList(filtered);
+      case HomeViewType.genres:
+        final filtered = _genres.where((g) => g.genre.toLowerCase().contains(query)).toList();
+        return _buildGenreList(filtered);
     }
   }
 
   Widget _buildSuggestionCard() {
     if (_songs.isEmpty) return const SizedBox.shrink();
-    final allSongs = _songs.where((song) => !song.data.contains('WhatsApp')).toList();
-    if (allSongs.isEmpty) return const SizedBox.shrink();
-    final randomSong = allSongs[Random().nextInt(allSongs.length)];
+    final cleanSongs = _songs.where((s) => !s.data.contains('WhatsApp')).toList();
+    if (cleanSongs.isEmpty) return const SizedBox.shrink();
+    final randomSong = cleanSongs[Random().nextInt(cleanSongs.length)];
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      child: Card(
-        elevation: 4,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: GlassContainer(
+        borderRadius: 16,
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           onTap: () async {
-            await audioHandler.loadPlaylist(allSongs);
-            await audioHandler.setShuffleMode(AudioServiceShuffleMode.all);
-            final songIndex = allSongs.indexWhere((s) => s.id == randomSong.id);
-            if (songIndex != -1) audioHandler.skipToQueueItem(songIndex);
+            await audioHandler.loadPlaylist(cleanSongs);
+            final index = cleanSongs.indexWhere((s) => s.id == randomSong.id);
+            if (index != -1) audioHandler.skipToQueueItem(index);
             Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
           },
           child: Padding(
-            padding: const EdgeInsets.all(8.0),
+            padding: const EdgeInsets.all(12.0),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
-                  child: QueryArtworkWidget(id: randomSong.id, type: ArtworkType.AUDIO, artworkWidth: 60, artworkHeight: 60, nullArtworkWidget: Container(width: 60, height: 60, color: Colors.grey.shade800, child: const Icon(Icons.music_note))),
+                  borderRadius: BorderRadius.circular(12),
+                  // Removidos formatos pesados. Usando padrão leve nativo.
+                  child: QueryArtworkWidget(
+                    id: randomSong.id, 
+                    type: ArtworkType.AUDIO, 
+                    artworkWidth: 55, 
+                    artworkHeight: 55,
+                    nullArtworkWidget: Container(width: 55, height: 55, color: Colors.white10, child: const Icon(Icons.music_note, color: Colors.white30))
+                  ),
                 ),
-                const SizedBox(width: 12),
+                const SizedBox(width: 16),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(randomSong.title, style: const TextStyle(fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-                      Text(randomSong.artist ?? "Desconhecido", style: const TextStyle(fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(randomSong.title, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 4),
+                      Text(randomSong.artist ?? "Desconhecido", style: const TextStyle(fontSize: 12, color: Colors.white60), maxLines: 1, overflow: TextOverflow.ellipsis),
                     ],
                   ),
                 ),
-                const Icon(Icons.play_circle_fill, size: 30)
+                const Icon(Icons.play_circle_outline, size: 32, color: Colors.white70)
               ],
             ),
           ),
@@ -201,91 +338,188 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
-  
-  Widget _buildAlbumGrid() {
-    if (_albums.isEmpty) return const SliverToBoxAdapter(child: Center(child: Text("Nenhum álbum encontrado.")));
 
+  Widget _buildAlbumGrid(List<AlbumModel> albums) {
+    if (albums.isEmpty) return const SliverToBoxAdapter(child: Center(child: Padding(padding: EdgeInsets.all(32.0), child: Text("Nenhum álbum encontrado", style: TextStyle(color: Colors.white38)))));
+    
     return SliverPadding(
-      padding: const EdgeInsets.fromLTRB(16.0, 0, 16.0, 90.0),
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
       sliver: SliverGrid(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          mainAxisSpacing: 16,
-          crossAxisSpacing: 16,
-          childAspectRatio: 0.8,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 14,
+          childAspectRatio: 0.75, 
         ),
         delegate: SliverChildBuilderDelegate((context, index) {
-          final album = _albums[index];
-          return GestureDetector(
-            onTap: () {
-              Navigator.push(context, MaterialPageRoute(builder: (context) => AlbumDetailsScreen(album: album)));
-            },
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                AspectRatio(
-                  aspectRatio: 1.0,
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: QueryArtworkWidget(id: album.id, type: ArtworkType.ALBUM, artworkFit: BoxFit.cover, size: 200, quality: 75, nullArtworkWidget: Container(color: Colors.grey.shade800, child: const Icon(Icons.album))),
-                  ),
+          final album = albums[index];
+          return GlassContainer(
+            borderRadius: 16,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (context) => AlbumDetailsScreen(album: album))),
+              child: Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: AspectRatio(
+                        aspectRatio: 1, 
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: QueryArtworkWidget(
+                            id: album.id, 
+                            type: ArtworkType.ALBUM, 
+                            artworkFit: BoxFit.cover, 
+                            artworkWidth: double.infinity, 
+                            nullArtworkWidget: Container(
+                              color: Colors.white.withOpacity(0.04), 
+                              child: const Icon(Icons.music_note, color: Colors.white30, size: 50),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4.0),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(album.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.white, fontSize: 14)),
+                          const SizedBox(height: 2),
+                          Text(album.artist ?? "Desconhecido", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white54)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(album.album, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.bold)),
-                Text(album.artist ?? "Desconhecido", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-              ],
+              ),
             ),
           );
-        }, childCount: _albums.length),
+        }, childCount: albums.length),
       ),
     );
   }
 
-  Widget _buildSongList() {
-    if (_songs.isEmpty) return const SliverToBoxAdapter(child: Center(child: Text("Nenhuma música encontrada.")));
-    final displaySongs = _songs.where((s) => !s.data.contains('WhatsApp')).toList();
+  Widget _buildSongList(List<SongModel> songs) {
+    if (songs.isEmpty) return const SliverToBoxAdapter(child: Center(child: Padding(padding: EdgeInsets.all(32.0), child: Text("Nenhuma música encontrada", style: TextStyle(color: Colors.white38)))));
     return SliverPadding(
-      padding: const EdgeInsets.only(bottom: 90.0),
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
-          final song = displaySongs[index];
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16.0),
-            leading: QueryArtworkWidget(id: song.id, type: ArtworkType.AUDIO, nullArtworkWidget: const Icon(Icons.music_note)),
-            title: Text(song.title, maxLines: 1),
-            subtitle: Text(song.artist ?? "Desconhecido", maxLines: 1),
-            onTap: () {
-              audioHandler.loadPlaylist(displaySongs);
-              audioHandler.skipToQueueItem(index);
-              Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
-            },
+          final song = songs[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: GlassContainer(
+              borderRadius: 14,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: QueryArtworkWidget(
+                    id: song.id, 
+                    type: ArtworkType.AUDIO, 
+                    nullArtworkWidget: Container(width: 48, height: 48, color: Colors.white10, child: const Icon(Icons.music_note, color: Colors.white30))
+                  ),
+                ),
+                title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+                subtitle: Text(song.artist ?? "Desconhecido", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                // Lógica de ações visível com botões diretos
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FavoriteButton(songId: song.id.toString(), size: 22),
+                    IconButton(
+                      icon: const Icon(Icons.more_vert, color: Colors.white70),
+                      onPressed: () => SongOptionsSheet.show(context, song),
+                    ),
+                  ],
+                ),
+                onTap: () {
+                  audioHandler.loadPlaylist(songs);
+                  audioHandler.skipToQueueItem(index);
+                  Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
+                },
+              ),
+            ),
           );
-        }, childCount: displaySongs.length),
+        }, childCount: songs.length),
       ),
     );
   }
 
-  Widget _buildArtistList() {
-    if (_artists.isEmpty) return const SliverToBoxAdapter(child: Center(child: Text("Nenhum artista encontrado.")));
+  Widget _buildArtistList(List<ArtistModel> artists) {
+    if (artists.isEmpty) return const SliverToBoxAdapter(child: Center(child: Padding(padding: EdgeInsets.all(32.0), child: Text("Nenhum artista encontrado", style: TextStyle(color: Colors.white38)))));
     return SliverPadding(
-      padding: const EdgeInsets.only(bottom: 90.0),
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
-          final artist = _artists[index];
-          return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16.0),
-            leading: const Icon(Icons.person),
-            title: Text(artist.artist),
-            subtitle: Text("${artist.numberOfAlbums} Álbuns | ${artist.numberOfTracks} Músicas"),
-            onTap: () async {
-              List<SongModel> songs = await _audioQuery.queryAudiosFrom(AudiosFromType.ARTIST_ID, artist.id);
-              audioHandler.loadPlaylist(songs);
-              audioHandler.skipToQueueItem(0);
-              Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
-            },
+          final artist = artists[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: GlassContainer(
+              borderRadius: 14,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 4.0),
+                leading: CircleAvatar(
+                  backgroundColor: Colors.white10,
+                  child: QueryArtworkWidget(
+                    id: artist.id, 
+                    type: ArtworkType.ARTIST,
+                    nullArtworkWidget: const Icon(Icons.person, color: Colors.white30)
+                  ),
+                ),
+                title: Text(artist.artist, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+                subtitle: Text("${artist.numberOfTracks} Músicas • ${artist.numberOfAlbums} Álbuns", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                onTap: () async {
+                  List<SongModel> songs = await _audioQuery.queryAudiosFrom(AudiosFromType.ARTIST_ID, artist.id);
+                  if (songs.isNotEmpty) {
+                    audioHandler.loadPlaylist(songs);
+                    audioHandler.skipToQueueItem(0);
+                    Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
+                  }
+                },
+              ),
+            ),
           );
-        }, childCount: _artists.length),
+        }, childCount: artists.length),
+      ),
+    );
+  }
+
+  Widget _buildGenreList(List<GenreModel> genres) {
+    if (genres.isEmpty) return const SliverToBoxAdapter(child: Center(child: Padding(padding: EdgeInsets.all(32.0), child: Text("Nenhum gênero encontrado", style: TextStyle(color: Colors.white38)))));
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(horizontal: 16.0),
+      sliver: SliverList(
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final genre = genres[index];
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8.0),
+            child: GlassContainer(
+              borderRadius: 14,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
+                leading: const Icon(Icons.style, color: Colors.white30),
+                title: Text(genre.genre, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
+                subtitle: Text("${genre.numOfSongs} Faixas", style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                onTap: () async {
+                  List<SongModel> songs = await _audioQuery.queryAudiosFrom(AudiosFromType.GENRE_ID, genre.id);
+                  if (songs.isNotEmpty) {
+                    audioHandler.loadPlaylist(songs);
+                    audioHandler.skipToQueueItem(0);
+                    Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
+                  }
+                },
+              ),
+            ),
+          );
+        }, childCount: genres.length),
       ),
     );
   }
 }
+
+enum HomeViewType { albums, artists, songs, genres }

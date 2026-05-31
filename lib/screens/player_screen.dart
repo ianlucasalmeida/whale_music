@@ -1,34 +1,19 @@
-import 'dart:ui';
-import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
-import 'package:on_audio_query/on_audio_query.dart';
-import 'package:audio_session/audio_session.dart';
-import 'package:whale_music/helpers/color_helper.dart';
-import 'package:whale_music/services/audio_handler.dart';
-import 'package:whale_music/services/favorites_manager.dart';
-import 'package:whale_music/services/settings_manager.dart';
-import 'package:whale_music/widgets/glass_container.dart';
+// lib/screens/player_screen.dart
+
+import 'dart:typed_data';
 import 'package:audio_service/audio_service.dart';
-import 'package:rxdart/rxdart.dart'; // Necessário para combinar streams
-
-// Classe auxiliar para agrupar posição e duração
-class PositionData {
-  final Duration position;
-  final Duration bufferedPosition;
-  final Duration duration;
-
-  PositionData(this.position, this.bufferedPosition, this.duration);
-}
-
-String formatDuration(Duration? d) {
-  if (d == null) return "00:00";
-  final minutes = d.inMinutes.remainder(60).toString().padLeft(2, '0');
-  final seconds = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-  return "$minutes:$seconds";
-}
+import 'package:flutter/material.dart';
+import 'package:on_audio_query/on_audio_query.dart';
+import 'package:palette_generator/palette_generator.dart';
+import 'package:just_audio/just_audio.dart';
+import '../services/audio_handler.dart';
+import '../widgets/audio_progress_bar.dart';
+import '../widgets/glass_container.dart';
+import '../widgets/favorite_button.dart';
 
 class PlayerScreen extends StatefulWidget {
   final MyAudioHandler audioHandler;
+
   const PlayerScreen({super.key, required this.audioHandler});
 
   @override
@@ -36,316 +21,328 @@ class PlayerScreen extends StatefulWidget {
 }
 
 class _PlayerScreenState extends State<PlayerScreen> {
-  MyAudioHandler get _audioHandler => widget.audioHandler;
-  Color _dominantColor = Colors.blue.shade800;
-  String _audioOutputName = "Carregando...";
-
-  // Stream combinado para o slider funcionar suavemente
-  Stream<PositionData> get _positionDataStream =>
-      Rx.combineLatest3<Duration, Duration, Duration?, PositionData>(
-          AudioService.position,
-          _audioHandler.playbackState.map((state) => state.bufferedPosition),
-          _audioHandler.mediaItem.map((item) => item?.duration),
-          (position, bufferedPosition, duration) => PositionData(
-              position, bufferedPosition, duration ?? Duration.zero));
+  Color _dominantColor = const Color(0xFF1C1C1E);
+  String? _currentMediaId;
 
   @override
   void initState() {
     super.initState();
-    _init();
-  }
-
-  void _init() {
-    if (_audioHandler.mediaItem.value != null) {
-      _updateBackgroundColor(int.parse(_audioHandler.mediaItem.value!.id));
-    }
-    _audioHandler.mediaItem.listen((mediaItem) {
-      if (mediaItem != null && mounted) {
-        _updateBackgroundColor(int.parse(mediaItem.id));
+    widget.audioHandler.mediaItem.listen((mediaItem) {
+      if (mediaItem != null && mediaItem.id != _currentMediaId) {
+        _currentMediaId = mediaItem.id;
+        _updatePalette(mediaItem.id);
       }
     });
-    _fetchAudioOutput();
   }
 
-  void _fetchAudioOutput() async {
+  Future<void> _updatePalette(String id) async {
     try {
-      final session = await AudioSession.instance;
-      final devices = await session.getDevices();
-      final outputDevice = devices.firstWhere((d) => d.isOutput, orElse: () => devices.first);
-      if (mounted) setState(() => _audioOutputName = _getAudioOutputName(outputDevice.type));
-    } catch (e) { print("Erro audio device: $e"); }
-  }
-
-  String _getAudioOutputName(AudioDeviceType? deviceType) {
-    switch (deviceType) {
-      case AudioDeviceType.bluetoothA2dp: return "Fone Bluetooth";
-      case AudioDeviceType.wiredHeadset: return "Fone de Ouvido";
-      case AudioDeviceType.builtInSpeaker: default: return "Alto-falante";
+      final Uint8List? artwork = await OnAudioQuery().queryArtwork(
+        int.parse(id),
+        ArtworkType.AUDIO,
+        size: 1000,
+        quality: 100,
+      );
+      
+      if (artwork != null) {
+        final palette = await PaletteGenerator.fromImageProvider(MemoryImage(artwork));
+        if (mounted) {
+          setState(() {
+            _dominantColor = palette.dominantColor?.color ?? const Color(0xFF1C1C1E);
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) setState(() => _dominantColor = const Color(0xFF1C1C1E));
     }
   }
 
-  void _updateBackgroundColor(int songId) async {
-    if (!SettingsManager.useDynamicColor) {
-      if(mounted) setState(() => _dominantColor = Theme.of(context).colorScheme.primary);
-      return;
-    }
-    final artwork = await OnAudioQuery().queryArtwork(songId, ArtworkType.AUDIO, size: 200);
-    if (artwork != null && mounted) {
-      final color = await ColorHelper.getDominantColor(MemoryImage(artwork));
-      setState(() => _dominantColor = color);
-    }
+  void _showPlaylist(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return DraggableScrollableSheet(
+          initialChildSize: 0.6,
+          minChildSize: 0.4,
+          maxChildSize: 0.9,
+          builder: (context, scrollController) {
+            return GlassContainer(
+              borderRadius: 30,
+              child: Column(
+                children: [
+                  Container(
+                    margin: const EdgeInsets.symmetric(vertical: 12),
+                    height: 5,
+                    width: 50,
+                    decoration: BoxDecoration(
+                      color: Colors.white54,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.all(16.0),
+                    child: Text("Fila de Reprodução", style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                  ),
+                  Expanded(
+                    child: StreamBuilder<List<MediaItem>>(
+                      stream: widget.audioHandler.queue,
+                      builder: (context, snapshot) {
+                        final queue = snapshot.data ?? [];
+                        if (queue.isEmpty) return const Center(child: Text("Fila vazia", style: TextStyle(color: Colors.white54)));
+                        
+                        return ListView.builder(
+                          controller: scrollController,
+                          itemCount: queue.length,
+                          itemBuilder: (context, index) {
+                            final item = queue[index];
+                            return ListTile(
+                              leading: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: QueryArtworkWidget(
+                                  id: int.parse(item.id),
+                                  type: ArtworkType.AUDIO,
+                                  size: 200,
+                                  nullArtworkWidget: const Icon(Icons.music_note, color: Colors.white30),
+                                ),
+                              ),
+                              title: Text(item.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white)),
+                              subtitle: Text(item.artist ?? "Desconhecido", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54)),
+                              onTap: () {
+                                widget.audioHandler.skipToQueueItem(index);
+                                Navigator.pop(context);
+                              },
+                            );
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<MediaItem?>(
-      stream: _audioHandler.mediaItem,
-      builder: (context, snapshot) {
-        final currentSong = snapshot.data;
-        if (currentSong == null) return const Scaffold(backgroundColor: Colors.black, body: Center(child: CircularProgressIndicator()));
-        
-        return Scaffold(
-          body: Stack(
-            children: [
-              _buildDynamicBackground(int.parse(currentSong.id)),
-              _buildMainContent(currentSong),
-              _buildDraggablePlaylist(),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildDynamicBackground(int songId) {
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 500),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [_dominantColor.withOpacity(0.6), Colors.black.withOpacity(0.8)],
+    return Scaffold(
+      extendBody: true, // Garante que a tela role livremente por trás de qualquer bottomNavigationBar
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.keyboard_arrow_down, color: Colors.white, size: 30),
+          onPressed: () => Navigator.pop(context),
         ),
       ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          QueryArtworkWidget(id: songId, type: ArtworkType.AUDIO, artworkFit: BoxFit.cover, nullArtworkWidget: Container()),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(color: Colors.black.withOpacity(0.3)),
-          )
-        ],
-      ),
-    );
-  }
-
-  Widget _buildMainContent(MediaItem currentSong) {
-    return Positioned.fill(
-      bottom: 100,
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 25.0),
-          child: Column(
-            children: [
-              _buildAppBar(currentSong),
-              const Spacer(flex: 2),
-              _buildAlbumArtCard(int.parse(currentSong.id)),
-              const SizedBox(height: 30),
-              _buildSongInfo(currentSong),
-              const Spacer(),
-              _buildSongProgress(), // Slider Corrigido
-              const SizedBox(height: 10),
-              _buildMediaControls(),
-              const Spacer(flex: 3),
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 800),
+        curve: Curves.easeInOut,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              _dominantColor.withOpacity(0.8),
+              const Color(0xFF1C1C1E),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  // ... _buildAppBar, _buildAlbumArtCard, _buildSongInfo (iguais ao anterior) ...
-  Widget _buildAppBar(MediaItem currentSong) {
-    return GlassContainer(
-      borderRadius: 50,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white), onPressed: () => Navigator.pop(context)),
-            const Text("TOCANDO AGORA", style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold, fontSize: 12)),
-            StreamBuilder<List<String>>(
-              stream: FavoritesManager.favoritesStream,
-              builder: (context, snapshot) {
-                final isFav = FavoritesManager.isFavorite(currentSong.id);
-                return IconButton(icon: Icon(isFav ? Icons.favorite : Icons.favorite_border, color: isFav ? Colors.redAccent : Colors.white), onPressed: () => FavoritesManager.toggleFavorite(currentSong.id));
-              },
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  
-  Widget _buildAlbumArtCard(int songId) {
-    return Container(
-      width: MediaQuery.of(context).size.width * 0.75,
-      height: MediaQuery.of(context).size.width * 0.75,
-      decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.3), blurRadius: 20, spreadRadius: 2)]),
-      child: ClipRRect(borderRadius: BorderRadius.circular(20), child: QueryArtworkWidget(id: songId, type: ArtworkType.AUDIO, artworkFit: BoxFit.cover, nullArtworkWidget: const Icon(Icons.music_note, size: 80, color: Colors.white70))),
-    );
-  }
-
-  Widget _buildSongInfo(MediaItem currentSong) {
-    return Column(
-      children: [
-        Text(currentSong.title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-        const SizedBox(height: 8),
-        Text(currentSong.artist ?? "Artista Desconhecido", style: TextStyle(color: Colors.white.withOpacity(0.8), fontSize: 16)),
-      ],
-    );
-  }
-
-  // --- SLIDER DE PROGRESSO CORRIGIDO ---
-  Widget _buildSongProgress() {
-    return StreamBuilder<PositionData>(
-      stream: _positionDataStream,
-      builder: (context, snapshot) {
-        final positionData = snapshot.data;
-        final position = positionData?.position ?? Duration.zero;
-        final duration = positionData?.duration ?? Duration.zero;
-
-        return Column(
-          children: [
-            Slider(
-              value: position.inMilliseconds.toDouble().clamp(0.0, duration.inMilliseconds.toDouble()),
-              max: duration.inMilliseconds.toDouble(),
-              onChanged: (value) => _audioHandler.seek(Duration(milliseconds: value.toInt())),
-              activeColor: Colors.white,
-              inactiveColor: Colors.white.withOpacity(0.3),
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(formatDuration(position), style: const TextStyle(color: Colors.white70)),
-                Text(formatDuration(duration), style: const TextStyle(color: Colors.white70)),
-              ],
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  Widget _buildMediaControls() {
-    // ... (O mesmo código do MediaControls da versão anterior)
-     return GlassContainer(
-      borderRadius: 50,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0),
-        child: StreamBuilder<PlaybackState>(
-          stream: _audioHandler.playbackState,
+        child: StreamBuilder<MediaItem?>(
+          stream: widget.audioHandler.mediaItem,
           builder: (context, snapshot) {
-            final playing = snapshot.data?.playing ?? false;
-            final processingState = snapshot.data?.processingState ?? AudioProcessingState.idle;
-            return Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              children: [
-                StreamBuilder<bool>(
-                  stream: _audioHandler.isShufflingStream,
-                  builder: (context, snapshot) {
-                    final isShuffling = snapshot.data ?? false;
-                    return IconButton(icon: Icon(Icons.shuffle, color: isShuffling ? Theme.of(context).colorScheme.primary : Colors.white, size: 28), onPressed: () => _audioHandler.setShuffleMode(isShuffling ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all));
-                  },
-                ),
-                IconButton(icon: const Icon(Icons.skip_previous, color: Colors.white, size: 35), onPressed: _audioHandler.skipToPrevious),
-                if (processingState == AudioProcessingState.loading || processingState == AudioProcessingState.buffering)
-                  Container(width: 60, height: 60, padding: const EdgeInsets.all(8.0), child: const CircularProgressIndicator(color: Colors.white))
-                else if (!playing)
-                  IconButton(icon: const Icon(Icons.play_circle, color: Colors.white, size: 60), onPressed: _audioHandler.play)
-                else
-                  IconButton(icon: const Icon(Icons.pause_circle, color: Colors.white, size: 60), onPressed: _audioHandler.pause),
-                IconButton(icon: const Icon(Icons.skip_next, color: Colors.white, size: 35), onPressed: _audioHandler.skipToNext),
-                StreamBuilder<LoopMode>(
-                  stream: _audioHandler.loopModeStream,
-                  builder: (context, snapshot) {
-                    final loopMode = snapshot.data ?? LoopMode.off;
-                    const icons = [Icons.repeat, Icons.repeat_one, Icons.repeat];
-                    final index = loopMode == LoopMode.off ? 0 : (loopMode == LoopMode.one ? 1 : 2);
-                    return IconButton(icon: Icon(icons[index], color: loopMode != LoopMode.off ? Theme.of(context).colorScheme.primary : Colors.white, size: 28), onPressed: () {
-                       final nextIndex = (index + 1) % 3;
-                       _audioHandler.setRepeatMode(AudioServiceRepeatMode.values[nextIndex]);
-                    });
-                  },
-                ),
-              ],
+            final mediaItem = snapshot.data;
+            if (mediaItem == null) return const Center(child: CircularProgressIndicator());
+
+            return SafeArea(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Spacer(),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 30.0),
+                    child: GlassContainer(
+                      borderRadius: 20,
+                      child: AspectRatio(
+                        aspectRatio: 1,
+                        child: QueryArtworkWidget(
+                          id: int.parse(mediaItem.id),
+                          type: ArtworkType.AUDIO,
+                          artworkFit: BoxFit.cover,
+                          size: 1000,
+                          quality: 100,
+                          artworkWidth: double.infinity,
+                          artworkHeight: double.infinity,
+                          nullArtworkWidget: const Icon(Icons.music_note, size: 100, color: Colors.white),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Column(
+                      children: [
+                        Text(
+                          mediaItem.title,
+                          style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          mediaItem.artist ?? "Desconhecido",
+                          style: TextStyle(color: Colors.white.withOpacity(0.7), fontSize: 18),
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 30),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24.0),
+                    child: AudioProgressBar(audioHandler: widget.audioHandler),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      IconButton(icon: const Icon(Icons.skip_previous_rounded, color: Colors.white, size: 45), onPressed: widget.audioHandler.skipToPrevious),
+                      const SizedBox(width: 20),
+                      StreamBuilder<bool>(
+                        stream: widget.audioHandler.playbackState.map((state) => state.playing),
+                        builder: (context, snapshot) {
+                          final playing = snapshot.data ?? false;
+                          return GlassContainer(
+                            borderRadius: 40,
+                            child: IconButton(
+                              icon: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 50),
+                              onPressed: playing ? widget.audioHandler.pause : widget.audioHandler.play,
+                            ),
+                          );
+                        },
+                      ),
+                      const SizedBox(width: 20),
+                      IconButton(icon: const Icon(Icons.skip_next_rounded, color: Colors.white, size: 45), onPressed: widget.audioHandler.skipToNext),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      StreamBuilder<bool>(
+                        stream: widget.audioHandler.isShufflingStream,
+                        builder: (context, snapshot) {
+                          final isShuffling = snapshot.data ?? false;
+                          return IconButton(
+                            icon: Icon(Icons.shuffle, color: isShuffling ? Colors.white : Colors.white38),
+                            onPressed: () => widget.audioHandler.setShuffleMode(isShuffling ? AudioServiceShuffleMode.none : AudioServiceShuffleMode.all),
+                          );
+                        },
+                      ),
+                      
+                      // O BOTÃO DE FAVORITO ENTRA AQUI, CENTRALIZADO ENTRE SHUFFLE E REPEAT
+                      FavoriteButton(songId: mediaItem.id, size: 30),
+                      
+                      StreamBuilder<LoopMode>(
+                        stream: widget.audioHandler.loopModeStream,
+                        builder: (context, snapshot) {
+                          final loopMode = snapshot.data ?? LoopMode.off;
+                          IconData icon = loopMode == LoopMode.one ? Icons.repeat_one : Icons.repeat;
+                          Color color = loopMode == LoopMode.off ? Colors.white38 : Colors.white;
+                          
+                          return IconButton(
+                            icon: Icon(icon, color: color),
+                            onPressed: () {
+                              if (loopMode == LoopMode.off) widget.audioHandler.setRepeatMode(AudioServiceRepeatMode.all);
+                              else if (loopMode == LoopMode.all) widget.audioHandler.setRepeatMode(AudioServiceRepeatMode.one);
+                              else widget.audioHandler.setRepeatMode(AudioServiceRepeatMode.none);
+                            },
+                          );
+                        },
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  
+                  // Base da tela: Saída de Áudio e Slider da Playlist
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 10.0),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        // NOVO: Menu estilizado de Saída de Áudio
+                        IconButton(
+                          icon: const Icon(Icons.speaker_group, color: Colors.white54, size: 28),
+                          tooltip: "Dispositivo de Áudio",
+                          onPressed: () {
+                            showModalBottomSheet(
+                              context: context,
+                              backgroundColor: const Color(0xFF1C1C1E),
+                              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+                              builder: (context) {
+                                return Padding(
+                                  padding: const EdgeInsets.all(20.0),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      const Text("Saída de Áudio Atual", style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+                                      const SizedBox(height: 20),
+                                      // Fone Bluetooth (Simulação de UI Premium)
+                                      ListTile(
+                                        leading: const Icon(Icons.bluetooth_audio, color: Colors.blueAccent, size: 30),
+                                        title: const Text("Dispositivo Bluetooth", style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                                        subtitle: const Text("Conectado • Bateria depende do sistema", style: TextStyle(color: Colors.white54)),
+                                        trailing: const Icon(Icons.check_circle, color: Colors.blueAccent),
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                        tileColor: Colors.white.withOpacity(0.05),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      // Alto-falante do Celular
+                                      ListTile(
+                                        leading: const Icon(Icons.smartphone, color: Colors.white54, size: 30),
+                                        title: const Text("Este Telefone", style: TextStyle(color: Colors.white54)),
+                                        onTap: () => Navigator.pop(context),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            );
+                          },
+                        ),
+                        
+                        GestureDetector(
+                          onTap: () => _showPlaylist(context),
+                          child: const Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.keyboard_arrow_up, color: Colors.white70, size: 30),
+                              Text("Lista", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            ],
+                          ),
+                        ),
+                        
+                        const SizedBox(width: 48), // Espaçador para centralizar a seta
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             );
           },
         ),
       ),
-    );
-  }
-
-  Widget _buildDraggablePlaylist() {
-    // ... (O mesmo código do DraggablePlaylist da versão anterior)
-    return DraggableScrollableSheet(
-      initialChildSize: 0.1,
-      minChildSize: 0.1,
-      maxChildSize: 0.7,
-      builder: (BuildContext context, ScrollController scrollController) {
-        return GlassContainer(
-          borderRadius: 25,
-          child: SingleChildScrollView(
-            controller: scrollController,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: Container(width: 40, height: 5, decoration: BoxDecoration(color: Colors.white54, borderRadius: BorderRadius.circular(10))),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      const Icon(Icons.speaker_group, color: Colors.white, size: 16),
-                      const SizedBox(width: 8),
-                      Text(_audioOutputName, style: const TextStyle(color: Colors.white, fontSize: 12)),
-                    ],
-                  ),
-                ),
-                const Divider(color: Colors.white24, indent: 20, endIndent: 20),
-                StreamBuilder<List<MediaItem>>(
-                  stream: _audioHandler.queue,
-                  builder: (context, snapshot) {
-                    final queue = snapshot.data ?? [];
-                    final currentMediaItem = _audioHandler.mediaItem.value;
-                    if (queue.isEmpty) return const SizedBox.shrink();
-                    
-                    return ListView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: queue.length,
-                      itemBuilder: (context, index) {
-                        final mediaItem = queue[index];
-                        final bool isPlaying = mediaItem.id == currentMediaItem?.id;
-                        return ListTile(
-                          leading: QueryArtworkWidget(id: int.parse(mediaItem.id), type: ArtworkType.AUDIO, nullArtworkWidget: Icon(Icons.music_note, color: isPlaying ? Theme.of(context).colorScheme.primary : Colors.white70)),
-                          title: Text(mediaItem.title, style: TextStyle(color: isPlaying ? Theme.of(context).colorScheme.primary : Colors.white, fontWeight: isPlaying ? FontWeight.bold : FontWeight.normal), maxLines: 1),
-                          subtitle: Text(mediaItem.artist ?? "Desconhecido", style: TextStyle(color: isPlaying ? Theme.of(context).colorScheme.primary.withAlpha(200) : Colors.white70), maxLines: 1),
-                          onTap: () => _audioHandler.skipToQueueItem(index),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
     );
   }
 }

@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:get_it/get_it.dart';
 import 'package:on_audio_query/on_audio_query.dart';
-import 'package:whale_music/main.dart'; // Para acessar o audioHandler
 import 'package:whale_music/screens/player_screen.dart';
+import 'package:whale_music/services/audio_handler.dart';
 import 'package:whale_music/services/playlist_manager.dart';
 import 'package:whale_music/widgets/glass_container.dart';
 
@@ -15,6 +16,7 @@ class PlaylistsScreen extends StatefulWidget {
 class _PlaylistsScreenState extends State<PlaylistsScreen> {
   Map<String, List<String>> _playlists = {};
   final OnAudioQuery _audioQuery = OnAudioQuery();
+  final audioHandler = GetIt.instance<MyAudioHandler>(); // Instância correta do motor de áudio
 
   @override
   void initState() {
@@ -68,6 +70,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -107,7 +110,7 @@ class _PlaylistsScreenState extends State<PlaylistsScreen> {
                     return ListTile(
                       leading: GlassContainer(
                         borderRadius: 8,
-                        child: Container(
+                        child: SizedBox(
                           width: 50, height: 50,
                           child: const Icon(Icons.queue_music, color: Colors.white),
                         ),

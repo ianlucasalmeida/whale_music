@@ -1,16 +1,40 @@
-# whale_music
+<p align="center">
+  <img src="assets/logo.png" alt="Whale Music Logo" width="150"/>
+</p>
 
-A new Flutter project.
+<h1 align="center">Whale Music</h1>
 
-## Getting Started
+Um reprodutor de música local moderno, fluido e elegante desenvolvido em Flutter. Focado em performance, design *Glassmorphism* e integração nativa profunda com o ecossistema Android.
 
-This project is a starting point for a Flutter application.
+## Funcionalidades
 
-A few resources to get you started if this is your first Flutter project:
+* **Integração Nativa:** Controles de mídia sincronizados com a tela de bloqueio e notificações do sistema Android.
+* **Sob Medida:** Criação, gerenciamento e exclusão de playlists personalizadas.
+* **Favoritos:** Sistema de músicas curtidas com persistência de dados local.
+* **Design Premium:** Interface baseada em Glassmorphism, com navegação responsiva e mini player flutuante integrado nativamente.
+* **Alta Performance:** Listagens otimizadas com cache de imagens para garantir rolagem em 60 FPS.
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+## Tecnologias Utilizadas
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+* **[Flutter](https://flutter.dev/)** - Framework principal
+* **[just_audio](https://pub.dev/packages/just_audio)** - Motor de reprodução de áudio
+* **[audio_service](https://pub.dev/packages/audio_service)** - Gerenciamento de áudio em background e tela de bloqueio
+* **[on_audio_query](https://pub.dev/packages/on_audio_query)** - Varredura e consulta de arquivos de áudio locais
+* **[shared_preferences](https://pub.dev/packages/shared_preferences)** - Banco de dados local para Playlists e Favoritos
+
+## Como Executar
+
+Certifique-se de ter o Flutter instalado e configurado em seu ambiente.
+
+```bash
+# Clone o repositório
+git clone [https://github.com/seu-usuario/whale_music.git](https://github.com/seu-usuario/whale_music.git)
+
+# Entre na pasta do projeto
+cd whale_music
+
+# Instale as dependências
+flutter pub get
+
+# Execute o aplicativo
+flutter run

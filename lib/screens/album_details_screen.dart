@@ -1,3 +1,5 @@
+// lib/screens/album_details_screen.dart
+
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:whale_music/helpers/color_helper.dart';
@@ -5,6 +7,8 @@ import 'package:whale_music/screens/player_screen.dart';
 import 'package:whale_music/services/audio_handler.dart';
 import 'package:whale_music/services/service_locator.dart';
 import 'package:whale_music/widgets/glass_container.dart';
+import 'package:whale_music/widgets/mini_player.dart';
+import '../widgets/song_options_sheet.dart'; // Importando o menu de opções
 import 'dart:ui';
 
 class AlbumDetailsScreen extends StatefulWidget {
@@ -31,7 +35,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
     final artwork = await _audioQuery.queryArtwork(
       widget.album.id,
       ArtworkType.ALBUM,
-      size: 200,
+      size: 1000, // Força alta resolução para a extração de cor
+      quality: 100,
     );
     if (artwork != null && mounted) {
       final color = await ColorHelper.getDominantColor(MemoryImage(artwork));
@@ -60,12 +65,17 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      extendBody: true, // Garante que a lista role por trás do MiniPlayer
       backgroundColor: Colors.black,
+      
+      // O MiniPlayer é ancorado aqui de forma segura e interativa
+      bottomNavigationBar: MiniPlayer(audioHandler: audioHandler),
+      
       body: CustomScrollView(
         slivers: [
           // AppBar com fundo degradê e arte do álbum
           SliverAppBar(
-            expandedHeight: 400.0,
+            expandedHeight: 420.0,
             pinned: true,
             backgroundColor: Colors.black,
             flexibleSpace: Stack(
@@ -82,6 +92,7 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                           id: widget.album.id,
                           type: ArtworkType.ALBUM,
                           artworkFit: BoxFit.cover,
+                          size: 500,
                           nullArtworkWidget: Container(
                             color: Colors.grey.shade900,
                           ),
@@ -103,7 +114,7 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                     ),
                   ),
                 ),
-                // Conteúdo centralizado
+                // Conteúdo centralizado (Com SafeArea para evitar Overflow)
                 FlexibleSpaceBar(
                   title: Text(
                     widget.album.album,
@@ -112,6 +123,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                       fontWeight: FontWeight.bold,
                       shadows: [Shadow(blurRadius: 4, color: Colors.black87)],
                     ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                   titlePadding: const EdgeInsets.only(
                     bottom: 20,
@@ -119,65 +132,75 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                     right: 16,
                   ),
                   centerTitle: true,
-                  background: Padding(
-                    padding: const EdgeInsets.only(top: 60),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Capa do álbum com borda luminosa
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(16),
-                            boxShadow: [
-                              BoxShadow(
-                                color: _dominantColor.withOpacity(0.6),
-                                blurRadius: 25,
-                                spreadRadius: 2,
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(16),
-                            child: QueryArtworkWidget(
-                              id: widget.album.id,
-                              type: ArtworkType.ALBUM,
-                              artworkWidth: 280,
-                              artworkHeight: 280,
-                              artworkFit: BoxFit.cover,
-                              nullArtworkWidget: Container(
-                                width: 280,
-                                height: 280,
-                                color: Colors.grey.shade800,
-                                child: const Icon(
-                                  Icons.album,
-                                  size: 80,
-                                  color: Colors.white70,
+                  background: SafeArea(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 40.0, bottom: 40.0),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // Capa do álbum com borda luminosa e alta resolução
+                          Container(
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: _dominantColor.withOpacity(0.6),
+                                  blurRadius: 25,
+                                  spreadRadius: 2,
+                                ),
+                              ],
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(16),
+                              child: QueryArtworkWidget(
+                                id: widget.album.id,
+                                type: ArtworkType.ALBUM,
+                                artworkWidth: 190, 
+                                artworkHeight: 190, 
+                                artworkFit: BoxFit.cover,
+                                size: 1000, 
+                                quality: 100, 
+                                nullArtworkWidget: Container(
+                                  width: 190,
+                                  height: 190,
+                                  color: Colors.white.withOpacity(0.04),
+                                  child: const Icon(
+                                    Icons.music_note,
+                                    size: 80,
+                                    color: Colors.white30,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(height: 20),
-                        // Nome do artista
-                        if (widget.album.artist != null)
+                          const SizedBox(height: 16),
+                          // Nome do artista
+                          if (widget.album.artist != null)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                              child: Text(
+                                widget.album.artist!,
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 16,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          const SizedBox(height: 6),
+                          // Total de músicas
                           Text(
-                            widget.album.artist!,
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 16,
-                              fontStyle: FontStyle.italic,
+                            "${widget.album.numOfSongs} música${widget.album.numOfSongs == 1 ? '' : 's'}",
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 14,
                             ),
                           ),
-                        const SizedBox(height: 8),
-                        // Total de músicas
-                        Text(
-                          "${widget.album.numOfSongs} música${widget.album.numOfSongs == 1 ? '' : 's'}",
-                          style: const TextStyle(
-                            color: Colors.white54,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -316,6 +339,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                         ),
                       );
                     },
+                    // Adicionada a chamada do Bottom Sheet no Long Press
+                    onLongPress: () => SongOptionsSheet.show(context, song),
                     hoverColor: _dominantColor.withOpacity(0.2),
                     splashColor: _dominantColor.withOpacity(0.3),
                   );
@@ -388,7 +413,6 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Capa do álbum
                               ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
                                 child: QueryArtworkWidget(
@@ -397,17 +421,19 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                   artworkWidth: 160,
                                   artworkHeight: 160,
                                   artworkFit: BoxFit.cover,
+                                  size: 500, 
+                                  quality: 100,
                                   nullArtworkWidget: Container(
-                                    color: Colors.grey.shade800,
+                                    color: Colors.white.withOpacity(0.04),
                                     child: const Icon(
-                                      Icons.album,
-                                      color: Colors.white70,
+                                      Icons.music_note,
+                                      size: 50,
+                                      color: Colors.white30,
                                     ),
                                   ),
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              // Título do álbum
                               Text(
                                 album.album,
                                 style: const TextStyle(
@@ -418,7 +444,6 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              // Número de músicas
                               Text(
                                 "${album.numOfSongs} música${album.numOfSongs == 1 ? '' : 's'}",
                                 style: const TextStyle(
@@ -437,8 +462,7 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
             },
           ),
 
-          // Espaço extra para o mini player
-          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+          const SliverToBoxAdapter(child: SizedBox(height: 20)),
         ],
       ),
     );

@@ -4,7 +4,6 @@ import 'package:whale_music/screens/favorites_screen.dart';
 import 'package:whale_music/screens/playlists_screen.dart'; // Importa a tela de playlists
 import 'package:whale_music/screens/settings_screen.dart';
 import 'package:whale_music/services/audio_handler.dart';
-import 'package:whale_music/services/service_locator.dart';
 
 class AppDrawer extends StatelessWidget {
   final MyAudioHandler audioHandler;
@@ -59,9 +58,8 @@ class AppDrawer extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => FavoritesScreen(
-                          audioHandler: getIt<MyAudioHandler>(),
-                        ),
+                        // CORREÇÃO: FavoritesScreen não precisa mais de parâmetros
+                        builder: (context) => const FavoritesScreen(), 
                       ),
                     );
                   },

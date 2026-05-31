@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
-import 'package:whale_music/main.dart';
-import 'package:whale_music/screens/player_screen.dart';
-import 'package:whale_music/services/playlist_manager.dart';
-import 'package:whale_music/widgets/glass_container.dart';
+import 'package:get_it/get_it.dart';
+import '../services/audio_handler.dart';
+import '../widgets/glass_container.dart';
+import 'player_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -14,18 +14,25 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final OnAudioQuery _audioQuery = OnAudioQuery();
+  final TextEditingController _searchController = TextEditingController();
   List<SongModel> _allSongs = [];
   List<SongModel> _foundSongs = [];
-  String _query = "";
+  bool _isLoading = true;
 
   @override
   void initState() {
     super.initState();
-    _loadSongs();
+    _loadAllSongs();
   }
 
-  void _loadSongs() async {
-    _allSongs = await _audioQuery.querySongs();
+  Future<void> _loadAllSongs() async {
+    final songs = await _audioQuery.querySongs();
+    // Filtra audios indesejados (como os do WhatsApp)
+    final cleanSongs = songs.where((s) => !s.data.contains('WhatsApp')).toList();
+    setState(() {
+      _allSongs = cleanSongs;
+      _isLoading = false;
+    });
   }
 
   void _runFilter(String enteredKeyword) {
@@ -34,120 +41,88 @@ class _SearchScreenState extends State<SearchScreen> {
       results = [];
     } else {
       results = _allSongs
-          .where((song) =>
-              song.title.toLowerCase().contains(enteredKeyword.toLowerCase()) ||
-              (song.artist?.toLowerCase().contains(enteredKeyword.toLowerCase()) ?? false))
+          .where((song) => song.title.toLowerCase().contains(enteredKeyword.toLowerCase()) || 
+                           (song.artist?.toLowerCase().contains(enteredKeyword.toLowerCase()) ?? false))
           .toList();
     }
-
     setState(() {
       _foundSongs = results;
-      _query = enteredKeyword;
     });
-  }
-
-  void _showAddToPlaylistDialog(SongModel song) async {
-    final playlists = await PlaylistManager.getPlaylists();
-    if (!mounted) return;
-    
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: Colors.grey.shade900,
-        title: const Text("Adicionar à Playlist", style: TextStyle(color: Colors.white)),
-        content: Container(
-          width: double.maxFinite,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: playlists.keys.length,
-            itemBuilder: (context, index) {
-              String playlistName = playlists.keys.elementAt(index);
-              return ListTile(
-                title: Text(playlistName, style: const TextStyle(color: Colors.white)),
-                onTap: () {
-                  PlaylistManager.addSongToPlaylist(playlistName, song.id.toString());
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Adicionado a $playlistName")));
-                },
-              );
-            },
-          ),
-        ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Stack(
-        children: [
-          // Fundo gradiente
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.blue.shade900, Colors.black],
-              ),
+      extendBody: true,
+      backgroundColor: const Color(0xFF121214),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: GlassContainer(
+          borderRadius: 16,
+          child: TextField(
+            controller: _searchController,
+            onChanged: (value) => _runFilter(value),
+            style: const TextStyle(color: Colors.white),
+            autofocus: true,
+            decoration: const InputDecoration(
+              hintText: "Qual música deseja ouvir?",
+              hintStyle: TextStyle(color: Colors.white38),
+              border: InputBorder.none,
+              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             ),
           ),
-          SafeArea(
-            child: Column(
-              children: [
-                Padding(
+        ),
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : _foundSongs.isNotEmpty
+              ? ListView.builder(
                   padding: const EdgeInsets.all(16.0),
-                  child: Row(
-                    children: [
-                      IconButton(icon: const Icon(Icons.arrow_back_ios, color: Colors.white), onPressed: () => Navigator.pop(context)),
-                      Expanded(
-                        child: GlassContainer(
-                          borderRadius: 12,
-                          child: TextField(
-                            onChanged: (value) => _runFilter(value),
-                            style: const TextStyle(color: Colors.white),
-                            decoration: const InputDecoration(
-                              hintText: "Buscar músicas, artistas...",
-                              hintStyle: TextStyle(color: Colors.white54),
-                              border: InputBorder.none,
-                              prefixIcon: Icon(Icons.search, color: Colors.white54),
-                              contentPadding: EdgeInsets.symmetric(vertical: 15),
+                  itemCount: _foundSongs.length,
+                  itemBuilder: (context, index) {
+                    final song = _foundSongs[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 8.0),
+                      child: GlassContainer(
+                        borderRadius: 14,
+                        child: ListTile(
+                          leading: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: QueryArtworkWidget(
+                              id: song.id,
+                              type: ArtworkType.AUDIO,
+                              nullArtworkWidget: Container(
+                                width: 48,
+                                height: 48,
+                                color: Colors.white10,
+                                child: const Icon(Icons.music_note, color: Colors.white30),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: _query.isEmpty
-                      ? const Center(child: Text("Digite para buscar", style: TextStyle(color: Colors.white54)))
-                      : ListView.builder(
-                          itemCount: _foundSongs.length,
-                          itemBuilder: (context, index) {
-                            final song = _foundSongs[index];
-                            return ListTile(
-                              leading: QueryArtworkWidget(id: song.id, type: ArtworkType.AUDIO, nullArtworkWidget: const Icon(Icons.music_note, color: Colors.white)),
-                              title: Text(song.title, style: const TextStyle(color: Colors.white), maxLines: 1),
-                              subtitle: Text(song.artist ?? "Desconhecido", style: const TextStyle(color: Colors.white70), maxLines: 1),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.playlist_add, color: Colors.white),
-                                onPressed: () => _showAddToPlaylistDialog(song),
-                              ),
-                              onTap: () {
-                                audioHandler.loadPlaylist([song]);
-                                audioHandler.skipToQueueItem(0);
-                                Navigator.push(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
-                              },
-                            );
+                          title: Text(song.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500), maxLines: 1),
+                          subtitle: Text(song.artist ?? "Desconhecido", style: const TextStyle(color: Colors.white54, fontSize: 12), maxLines: 1),
+                          onTap: () async {
+                            final audioHandler = GetIt.instance<MyAudioHandler>();
+                            await audioHandler.loadPlaylist(_foundSongs);
+                            await audioHandler.skipToQueueItem(index);
+                            Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
                           },
                         ),
+                      ),
+                    );
+                  },
+                )
+              : Center(
+                  child: Text(
+                    _searchController.text.isEmpty ? "Digite para pesquisar" : "Nenhuma música encontrada",
+                    style: const TextStyle(color: Colors.white38),
+                  ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
