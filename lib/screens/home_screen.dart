@@ -75,7 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: const Color(0xFF1C1C1E),
+        backgroundColor: const Color(0xFF0A192F),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -128,95 +128,105 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Retorno ao uso do Stack para manter o MiniPlayer flutuando (estilo Glassmorphism real)
     return Scaffold(
       drawer: AppDrawer(audioHandler: audioHandler),
-      backgroundColor: const Color(0xFF121214),
-      body: Stack(
-        children: [
-          _isLoading
-              ? const Center(child: CircularProgressIndicator())
-              : SafeArea(
-                  child: CustomScrollView(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.all(16.0),
-                          child: Row(
-                            children: [
-                              Builder(
-                                builder: (context) => GlassContainer(
-                                  borderRadius: 50,
-                                  child: IconButton(
-                                    icon: const Icon(Icons.menu, color: Colors.white),
-                                    onPressed: () => Scaffold.of(context).openDrawer(),
+      backgroundColor: const Color(0xFF020C1B), // Cor de fallback
+      body: Container(
+        // Identidade Visual Ativada: Degradê azul escuro em todo o ecossistema
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0A192F), // Azul Meia-Noite Profundo
+              Color(0xFF020C1B), // Escuridão Azulada
+            ],
+          ),
+        ),
+        child: Stack(
+          children: [
+            _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : SafeArea(
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.all(16.0),
+                            child: Row(
+                              children: [
+                                Builder(
+                                  builder: (context) => GlassContainer(
+                                    borderRadius: 50,
+                                    child: IconButton(
+                                      icon: const Icon(Icons.menu, color: Colors.white),
+                                      onPressed: () => Scaffold.of(context).openDrawer(),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const Spacer(),
-                              GlassContainer(
-                                borderRadius: 50,
-                                child: IconButton(
-                                  icon: const Icon(Icons.casino, color: Colors.white),
-                                  onPressed: _showRandomArtist,
+                                const Spacer(),
+                                GlassContainer(
+                                  borderRadius: 50,
+                                  child: IconButton(
+                                    icon: const Icon(Icons.casino, color: Colors.white),
+                                    onPressed: _showRandomArtist,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
-                          child: GlassContainer(
-                            borderRadius: 16,
-                            child: TextField(
-                              controller: _searchController,
-                              style: const TextStyle(color: Colors.white),
-                              readOnly: true,
-                              onTap: () {
-                                Navigator.push(context, MaterialPageRoute(builder: (context) => const SearchScreen()));
-                              },
-                              decoration: const InputDecoration(
-                                hintText: "Buscar músicas, álbuns, artistas...",
-                                hintStyle: TextStyle(color: Colors.white38),
-                                prefixIcon: Icon(Icons.search, color: Colors.white54),
-                                border: InputBorder.none,
-                                contentPadding: EdgeInsets.symmetric(vertical: 14),
+                        
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                            child: GlassContainer(
+                              borderRadius: 16,
+                              child: TextField(
+                                controller: _searchController,
+                                style: const TextStyle(color: Colors.white),
+                                readOnly: true,
+                                onTap: () {
+                                  Navigator.push(context, MaterialPageRoute(builder: (context) => const SearchScreen()));
+                                },
+                                decoration: const InputDecoration(
+                                  hintText: "Buscar músicas, álbuns, artistas...",
+                                  hintStyle: TextStyle(color: Colors.white38),
+                                  prefixIcon: Icon(Icons.search, color: Colors.white54),
+                                  border: InputBorder.none,
+                                  contentPadding: EdgeInsets.symmetric(vertical: 14),
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
 
-                      if (_searchQuery.isEmpty) ...[
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
-                            child: Text("Sugestão Aleatória", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+                        if (_searchQuery.isEmpty) ...[
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16.0, 16.0, 16.0, 8.0),
+                              child: Text("Sugestão Aleatória", style: Theme.of(context).textTheme.titleMedium?.copyWith(color: Colors.white, fontWeight: FontWeight.bold)),
+                            ),
                           ),
-                        ),
-                        SliverToBoxAdapter(child: _buildSuggestionCard()),
-                      ],
+                          SliverToBoxAdapter(child: _buildSuggestionCard()),
+                        ],
 
-                      _buildViewSelector(),
-                      _buildCurrentFilteredView(),
-                      
-                      // Espaço generoso no final para a lista rolar por trás do reprodutor flutuante
-                      const SliverToBoxAdapter(child: SizedBox(height: 100)), 
-                    ],
+                        _buildViewSelector(),
+                        _buildCurrentFilteredView(),
+                        
+                        const SliverToBoxAdapter(child: SizedBox(height: 100)), 
+                      ],
+                    ),
                   ),
-                ),
-          
-          // O MiniPlayer Flutuante (Glassmorphism Ativo)
-          Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: MiniPlayer(audioHandler: audioHandler),
-          ),
-        ],
+            
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: MiniPlayer(audioHandler: audioHandler),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -310,7 +320,6 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
-                  // Removidos formatos pesados. Usando padrão leve nativo.
                   child: QueryArtworkWidget(
                     id: randomSong.id, 
                     type: ArtworkType.AUDIO, 
@@ -426,7 +435,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 title: Text(song.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500)),
                 subtitle: Text(song.artist ?? "Desconhecido", maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 12)),
-                // Lógica de ações visível com botões diretos
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [

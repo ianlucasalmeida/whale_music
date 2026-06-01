@@ -6,6 +6,7 @@ import 'package:on_audio_query/on_audio_query.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/position_data.dart';
+import 'metrics_manager.dart'; // Importação do rastreador de métricas
 
 Future<MyAudioHandler> initAudioService() async {
   return await AudioService.init(
@@ -61,7 +62,6 @@ class MyAudioHandler extends BaseAudioHandler {
       final playing = _player.playing;
       playbackState.add(playbackState.value.copyWith(
         controls: [
-          // Adicionando o botão customizado de curtir
           const MediaControl(
             androidIcon: 'drawable/ic_favorite',
             label: 'Curtir',
@@ -76,7 +76,6 @@ class MyAudioHandler extends BaseAudioHandler {
           MediaAction.seekForward,
           MediaAction.seekBackward,
         },
-        // Oculta o botão de curtir no modo compacto para não apertar o layout
         androidCompactActionIndices: const [1, 2, 3],
         processingState: const {
           ProcessingState.idle: AudioProcessingState.idle,
@@ -91,6 +90,11 @@ class MyAudioHandler extends BaseAudioHandler {
         speed: _player.speed,
         queueIndex: event.currentIndex,
       ));
+    }, onError: (Object e, StackTrace stackTrace) {
+      // FIM DO BUG FANTASMA: Captura o erro da faixa corrompida
+      print('Erro capturado no motor de áudio (Arquivo inacessível): $e');
+      // Pula para a próxima música para manter a interface e o motor sincronizados
+      skipToNext();
     });
   }
 
@@ -108,6 +112,18 @@ class MyAudioHandler extends BaseAudioHandler {
         final item = playlist[index];
         mediaItem.add(item);
         _saveLastPlayedSong(item); // Salva localmente sempre que mudar
+
+        // INJEÇÃO DAS MÉTRICAS REAIS
+        // Reconstrói um mapa de SongModel para registrar o play no banco
+        final songMap = {
+          '_id': int.tryParse(item.id) ?? 0,
+          'title': item.title,
+          'artist': item.artist,
+          'album': item.album,
+          'duration': item.duration?.inMilliseconds ?? 0,
+          '_data': item.extras?['url'] ?? '',
+        };
+        MetricsManager.logPlay(SongModel(songMap));
       }
     });
   }
@@ -180,7 +196,13 @@ class MyAudioHandler extends BaseAudioHandler {
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() async {
+    try {
+      await _player.play();
+    } catch (e) {
+      print("Erro ao disparar o play: $e");
+    }
+  }
 
   @override
   Future<void> pause() => _player.pause();
@@ -191,15 +213,32 @@ class MyAudioHandler extends BaseAudioHandler {
   @override
   Future<void> skipToQueueItem(int index) async {
     if (index < 0 || index >= _playlist.length) return;
-    await _player.seek(Duration.zero, index: index);
-    play();
+    try {
+      await _player.seek(Duration.zero, index: index);
+      await play();
+    } catch (e) {
+      print("Erro ao tentar ler faixa corrompida no índice $index: $e");
+      await skipToNext();
+    }
   }
 
   @override
-  Future<void> skipToNext() => _player.seekToNext();
+  Future<void> skipToNext() async {
+    try {
+      await _player.seekToNext();
+    } catch (e) {
+      print("Erro ao pular para a próxima faixa: $e");
+    }
+  }
 
   @override
-  Future<void> skipToPrevious() => _player.seekToPrevious();
+  Future<void> skipToPrevious() async {
+    try {
+      await _player.seekToPrevious();
+    } catch (e) {
+      print("Erro ao voltar a faixa: $e");
+    }
+  }
 
   @override
   Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {

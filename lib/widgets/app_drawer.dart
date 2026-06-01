@@ -1,7 +1,10 @@
+// lib/widgets/app_drawer.dart
+
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:whale_music/screens/favorites_screen.dart';
-import 'package:whale_music/screens/playlists_screen.dart'; // Importa a tela de playlists
+import 'package:whale_music/screens/metrics_screen.dart'; // Importa a nova tela de métricas
+import 'package:whale_music/screens/playlists_screen.dart';
 import 'package:whale_music/screens/settings_screen.dart';
 import 'package:whale_music/services/audio_handler.dart';
 
@@ -58,13 +61,26 @@ class AppDrawer extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        // CORREÇÃO: FavoritesScreen não precisa mais de parâmetros
                         builder: (context) => const FavoritesScreen(), 
                       ),
                     );
                   },
                 ),
-                // --- NOVO ITEM: SOB MEDIDA (PLAYLISTS) ---
+                // --- NOVO ITEM: MÉTRICAS ---
+                ListTile(
+                  leading: const Icon(Icons.bar_chart_rounded),
+                  title: const Text('Métricas'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const MetricsScreen(),
+                      ),
+                    );
+                  },
+                ),
+                // ---------------------------
                 ListTile(
                   leading: const Icon(Icons.queue_music),
                   title: const Text('Sob Medida'),
@@ -78,7 +94,6 @@ class AppDrawer extends StatelessWidget {
                     );
                   },
                 ),
-                // -----------------------------------------
                 const Divider(),
                 ListTile(
                   leading: const Icon(Icons.settings),
