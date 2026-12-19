@@ -4,6 +4,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:whale_music/helpers/color_helper.dart';
+import 'package:whale_music/screens/artist_details_screen.dart';
 import 'package:whale_music/screens/player_screen.dart';
 import 'package:whale_music/services/audio_handler.dart';
 import 'package:whale_music/services/service_locator.dart';
@@ -85,12 +86,14 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
     final songs = await _songsFuture;
     if (songs.isEmpty) return;
 
-    await audioHandler.loadPlaylist(songs);
     await audioHandler.setShuffleMode(
       shuffle ? AudioServiceShuffleMode.all : AudioServiceShuffleMode.none,
     );
-    await audioHandler.skipToQueueItem(0);
-    await audioHandler.play();
+    await audioHandler.loadPlaylist(
+      songs,
+      initialIndex: 0,
+      autoPlay: true,
+    );
   }
 
   @override
@@ -119,37 +122,44 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
             CustomScrollView(
               physics: const BouncingScrollPhysics(),
               slivers: [
-                // Barra superior flutuante limpa
+                // Barra superior flutuante limpa (sem overflow)
                 SliverAppBar(
                   backgroundColor: Colors.transparent,
                   elevation: 0,
                   pinned: true,
                   leadingWidth: 64,
-                  leading: Padding(
-                    padding: const EdgeInsets.only(left: 16.0, top: 6.0, bottom: 6.0),
-                    child: GlassContainer(
-                      borderRadius: 50,
-                      opacity: 0.42,
-                      hasShadow: false,
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
-                          color: Colors.white,
-                          size: 22,
+                  leading: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12.0),
+                      child: GlassContainer(
+                        borderRadius: 50,
+                        opacity: 0.42,
+                        hasShadow: false,
+                        child: SizedBox(
+                          width: 42,
+                          height: 42,
+                          child: IconButton(
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                            onPressed: () => Navigator.pop(context),
+                          ),
                         ),
-                        onPressed: () => Navigator.pop(context),
                       ),
                     ),
                   ),
                 ),
 
-                // Cabeçalho do Álbum (Capa limpa + Tipografia + Ações de alto contraste)
+                // Cabeçalho do Álbum
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(24.0, 8.0, 24.0, 28.0),
                     child: Column(
                       children: [
-                        // Capa do álbum sem borda de vidro, apenas sombra suave
                         Container(
                           width: 230,
                           height: 230,
@@ -201,17 +211,43 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                         ),
                         const SizedBox(height: 6),
 
-                        // Artista
+                        // Artista clicável (abre ArtistDetailsScreen)
                         if (widget.album.artist != null)
-                          Text(
-                            widget.album.artist!,
-                            textAlign: TextAlign.center,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withOpacity(0.82),
-                              fontSize: 16,
-                              fontWeight: FontWeight.w500,
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ArtistDetailsScreen(
+                                    artistName: widget.album.artist!,
+                                    artistId: widget.album.artistId,
+                                  ),
+                                ),
+                              );
+                            },
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    widget.album.artist!,
+                                    textAlign: TextAlign.center,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withOpacity(0.85),
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 2),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: Colors.white.withOpacity(0.6),
+                                  size: 18,
+                                ),
+                              ],
                             ),
                           ),
                         const SizedBox(height: 4),
@@ -226,28 +262,31 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                         ),
                         const SizedBox(height: 24),
 
-                        // Linha de Ações (Shuffle circular + Play branco sólido + Fila circular)
+                        // Linha de Ações (sem overflow)
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            // Shuffle circular translúcido
                             GlassContainer(
                               borderRadius: 50,
                               opacity: 0.35,
                               hasShadow: false,
-                              child: IconButton(
-                                icon: const Icon(
-                                  Icons.shuffle_rounded,
-                                  color: Colors.white,
-                                  size: 22,
+                              child: SizedBox(
+                                width: 46,
+                                height: 46,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  icon: const Icon(
+                                    Icons.shuffle_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                  tooltip: 'Reprodução aleatória',
+                                  onPressed: () => _playAlbum(shuffle: true),
                                 ),
-                                tooltip: 'Reprodução aleatória',
-                                onPressed: () => _playAlbum(shuffle: true),
                               ),
                             ),
                             const SizedBox(width: 14),
-
-                            // Botão Play principal (Pílula branca sólida de alto contraste)
                             ElevatedButton.icon(
                               onPressed: () => _playAlbum(shuffle: false),
                               style: ElevatedButton.styleFrom(
@@ -262,7 +301,10 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                   borderRadius: BorderRadius.circular(30),
                                 ),
                               ),
-                              icon: const Icon(Icons.play_arrow_rounded, size: 24),
+                              icon: const Icon(
+                                Icons.play_arrow_rounded,
+                                size: 24,
+                              ),
                               label: const Text(
                                 "Play",
                                 style: TextStyle(
@@ -272,28 +314,33 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                               ),
                             ),
                             const SizedBox(width: 14),
-
-                            // Botão circular para abrir o player atual
                             GlassContainer(
                               borderRadius: 50,
                               opacity: 0.35,
                               hasShadow: false,
-                              child: IconButton(
-                                icon: const Icon(
-                                  Icons.queue_music_rounded,
-                                  color: Colors.white,
-                                  size: 22,
+                              child: SizedBox(
+                                width: 46,
+                                height: 46,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  icon: const Icon(
+                                    Icons.queue_music_rounded,
+                                    color: Colors.white,
+                                    size: 22,
+                                  ),
+                                  tooltip: 'Abrir reprodutor',
+                                  onPressed: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) => PlayerScreen(
+                                          audioHandler: audioHandler,
+                                        ),
+                                      ),
+                                    );
+                                  },
                                 ),
-                                tooltip: 'Abrir reprodutor',
-                                onPressed: () {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (context) =>
-                                          PlayerScreen(audioHandler: audioHandler),
-                                    ),
-                                  );
-                                },
                               ),
                             ),
                           ],
@@ -303,7 +350,7 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                   ),
                 ),
 
-                // Lista de faixas limpa (sem cards, apenas divisores finos)
+                // Lista de faixas limpa
                 FutureBuilder<List<SongModel>>(
                   future: _songsFuture,
                   builder: (context, snapshot) {
@@ -312,7 +359,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                         child: Padding(
                           padding: EdgeInsets.all(32.0),
                           child: Center(
-                            child: CircularProgressIndicator(color: Colors.white),
+                            child:
+                                CircularProgressIndicator(color: Colors.white),
                           ),
                         ),
                       );
@@ -408,14 +456,18 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                   ],
                                 ),
                                 onTap: () async {
-                                  await audioHandler.loadPlaylist(songs);
-                                  await audioHandler.skipToQueueItem(index);
+                                  await audioHandler.loadPlaylist(
+                                    songs,
+                                    initialIndex: index,
+                                    autoPlay: true,
+                                  );
                                   if (!context.mounted) return;
                                   Navigator.push(
                                     context,
                                     MaterialPageRoute(
-                                      builder: (context) =>
-                                          PlayerScreen(audioHandler: audioHandler),
+                                      builder: (context) => PlayerScreen(
+                                        audioHandler: audioHandler,
+                                      ),
                                     ),
                                   );
                                 },
@@ -466,7 +518,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                           SizedBox(
                             height: 215,
                             child: ListView.builder(
-                              padding: const EdgeInsets.symmetric(horizontal: 20.0),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 20.0),
                               scrollDirection: Axis.horizontal,
                               physics: const BouncingScrollPhysics(),
                               itemCount: otherAlbums.length,
@@ -485,13 +538,17 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                   child: Container(
                                     width: 148,
                                     margin: EdgeInsets.only(
-                                      right: index == otherAlbums.length - 1 ? 0 : 14,
+                                      right: index == otherAlbums.length - 1
+                                          ? 0
+                                          : 14,
                                     ),
                                     child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
                                         ClipRRect(
-                                          borderRadius: BorderRadius.circular(14),
+                                          borderRadius:
+                                              BorderRadius.circular(14),
                                           child: QueryArtworkWidget(
                                             id: album.id,
                                             type: ArtworkType.ALBUM,
@@ -503,7 +560,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                             nullArtworkWidget: Container(
                                               width: 148,
                                               height: 148,
-                                              color: Colors.white.withOpacity(0.08),
+                                              color: Colors.white
+                                                  .withOpacity(0.08),
                                               child: const Icon(
                                                 Icons.music_note_rounded,
                                                 size: 46,
@@ -527,7 +585,8 @@ class _AlbumDetailsScreenState extends State<AlbumDetailsScreen> {
                                         Text(
                                           "${album.numOfSongs} música${album.numOfSongs == 1 ? '' : 's'}",
                                           style: TextStyle(
-                                            color: Colors.white.withOpacity(0.58),
+                                            color:
+                                                Colors.white.withOpacity(0.58),
                                             fontSize: 12,
                                           ),
                                         ),

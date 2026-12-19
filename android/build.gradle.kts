@@ -1,4 +1,4 @@
-import com.android.build.api.dsl.LibraryExtension
+import com.android.build.api.variant.LibraryAndroidComponentsExtension
 
 allprojects {
     repositories {
@@ -14,12 +14,17 @@ subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
 
-    // Injeta namespace automaticamente em plugins antigos (como on_audio_query_android)
+    // Executa após o build.gradle de cada plugin, sobrescrevendo namespace e compileSdk antigos
     plugins.withId("com.android.library") {
-        extensions.configure<LibraryExtension> {
-            if (namespace == null) {
-                namespace = project.group.toString().ifEmpty {
-                    "com.example.${project.name.replace("-", "_")}"
+        extensions.configure<LibraryAndroidComponentsExtension> {
+            finalizeDsl { extension ->
+                if (extension.namespace == null) {
+                    extension.namespace = project.group.toString().ifEmpty {
+                        "com.example.${project.name.replace("-", "_")}"
+                    }
+                }
+                if ((extension.compileSdk ?: 0) < 34) {
+                    extension.compileSdk = 34
                 }
             }
         }

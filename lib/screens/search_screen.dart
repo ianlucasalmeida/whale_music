@@ -1,8 +1,13 @@
+// lib/screens/search_screen.dart
+
 import 'package:flutter/material.dart';
-import 'package:on_audio_query/on_audio_query.dart';
 import 'package:get_it/get_it.dart';
+import 'package:on_audio_query/on_audio_query.dart';
 import '../services/audio_handler.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/glass_container.dart';
+import '../widgets/mini_player.dart';
+import '../widgets/song_options_sheet.dart';
 import 'player_screen.dart';
 
 class SearchScreen extends StatefulWidget {
@@ -14,7 +19,9 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final OnAudioQuery _audioQuery = OnAudioQuery();
+  final MyAudioHandler _audioHandler = GetIt.instance<MyAudioHandler>();
   final TextEditingController _searchController = TextEditingController();
+
   List<SongModel> _allSongs = [];
   List<SongModel> _foundSongs = [];
   bool _isLoading = true;
@@ -25,10 +32,16 @@ class _SearchScreenState extends State<SearchScreen> {
     _loadAllSongs();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadAllSongs() async {
     final songs = await _audioQuery.querySongs();
-    // Filtra audios indesejados (como os do WhatsApp)
     final cleanSongs = songs.where((s) => !s.data.contains('WhatsApp')).toList();
+    if (!mounted) return;
     setState(() {
       _allSongs = cleanSongs;
       _isLoading = false;
@@ -36,93 +49,294 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _runFilter(String enteredKeyword) {
-    List<SongModel> results = [];
-    if (enteredKeyword.isEmpty) {
-      results = [];
-    } else {
-      results = _allSongs
-          .where((song) => song.title.toLowerCase().contains(enteredKeyword.toLowerCase()) || 
-                           (song.artist?.toLowerCase().contains(enteredKeyword.toLowerCase()) ?? false))
-          .toList();
-    }
+    final query = enteredKeyword.trim().toLowerCase();
+    final List<SongModel> results = query.isEmpty
+        ? []
+        : _allSongs.where((song) {
+            final title = song.title.toLowerCase();
+            final artist = (song.artist ?? '').toLowerCase();
+            final album = (song.album ?? '').toLowerCase();
+            return title.contains(query) ||
+                artist.contains(query) ||
+                album.contains(query);
+          }).toList();
+
     setState(() {
       _foundSongs = results;
     });
   }
 
+  String _formatDuration(int? durationMs) {
+    if (durationMs == null || durationMs <= 0) return '--:--';
+    final duration = Duration(milliseconds: durationMs);
+    final minutes = duration.inMinutes;
+    final seconds = (duration.inSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasQuery = _searchController.text.trim().isNotEmpty;
+
     return Scaffold(
-      extendBody: true,
-      backgroundColor: const Color(0xFF121214),
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.pop(context),
-        ),
-        title: GlassContainer(
-          borderRadius: 16,
-          child: TextField(
-            controller: _searchController,
-            onChanged: (value) => _runFilter(value),
-            style: const TextStyle(color: Colors.white),
-            autofocus: true,
-            decoration: const InputDecoration(
-              hintText: "Qual música deseja ouvir?",
-              hintStyle: TextStyle(color: Colors.white38),
-              border: InputBorder.none,
-              contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            ),
+      backgroundColor: const Color(0xFF020C1B),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFF0A192F),
+              Color(0xFF020C1B),
+            ],
           ),
         ),
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _foundSongs.isNotEmpty
-              ? ListView.builder(
-                  padding: const EdgeInsets.all(16.0),
-                  itemCount: _foundSongs.length,
-                  itemBuilder: (context, index) {
-                    final song = _foundSongs[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8.0),
-                      child: GlassContainer(
-                        borderRadius: 14,
-                        child: ListTile(
-                          leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: QueryArtworkWidget(
-                              id: song.id,
-                              type: ArtworkType.AUDIO,
-                              nullArtworkWidget: Container(
-                                width: 48,
-                                height: 48,
-                                color: Colors.white10,
-                                child: const Icon(Icons.music_note, color: Colors.white30),
+        child: Stack(
+          children: [
+            SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  // Cabeçalho flutuante: Voltar circular + Pílula de busca
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 12.0),
+                    child: Row(
+                      children: [
+                        GlassContainer(
+                          borderRadius: 50,
+                          blur: 26,
+                          opacity: 0.55,
+                          hasShadow: false,
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: Colors.white,
+                              size: 22,
+                            ),
+                            onPressed: () => Navigator.pop(context),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: GlassContainer(
+                            borderRadius: 30,
+                            blur: 26,
+                            opacity: 0.55,
+                            hasShadow: false,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: TextField(
+                              controller: _searchController,
+                              onChanged: _runFilter,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 15,
+                              ),
+                              cursorColor: Colors.white,
+                              autofocus: true,
+                              textInputAction: TextInputAction.search,
+                              decoration: InputDecoration(
+                                hintText: "Músicas, artistas ou álbuns...",
+                                hintStyle: TextStyle(
+                                  color: Colors.white.withOpacity(0.45),
+                                  fontSize: 15,
+                                ),
+                                border: InputBorder.none,
+                                prefixIcon: Icon(
+                                  Icons.search_rounded,
+                                  color: Colors.white.withOpacity(0.65),
+                                  size: 21,
+                                ),
+                                suffixIcon: hasQuery
+                                    ? IconButton(
+                                        icon: Icon(
+                                          Icons.close_rounded,
+                                          color: Colors.white.withOpacity(0.7),
+                                          size: 20,
+                                        ),
+                                        onPressed: () {
+                                          _searchController.clear();
+                                          _runFilter('');
+                                        },
+                                      )
+                                    : null,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 14,
+                                ),
                               ),
                             ),
                           ),
-                          title: Text(song.title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w500), maxLines: 1),
-                          subtitle: Text(song.artist ?? "Desconhecido", style: const TextStyle(color: Colors.white54, fontSize: 12), maxLines: 1),
-                          onTap: () async {
-                            final audioHandler = GetIt.instance<MyAudioHandler>();
-                            await audioHandler.loadPlaylist(_foundSongs);
-                            await audioHandler.skipToQueueItem(index);
-                            Navigator.pushReplacement(context, MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)));
-                          },
                         ),
-                      ),
-                    );
-                  },
-                )
-              : Center(
-                  child: Text(
-                    _searchController.text.isEmpty ? "Digite para pesquisar" : "Nenhuma música encontrada",
-                    style: const TextStyle(color: Colors.white38),
+                      ],
+                    ),
                   ),
-                ),
+
+                  // Corpo: Loading, Resultados em lista limpa ou Estado vazio
+                  Expanded(
+                    child: _isLoading
+                        ? const Center(
+                            child: CircularProgressIndicator(color: Colors.white),
+                          )
+                        : _foundSongs.isNotEmpty
+                            ? Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 10),
+                                    child: Text(
+                                      "${_foundSongs.length} resultado${_foundSongs.length == 1 ? '' : 's'}",
+                                      style: TextStyle(
+                                        color: Colors.white.withOpacity(0.55),
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                  Divider(
+                                    height: 1,
+                                    thickness: 0.6,
+                                    indent: 20,
+                                    endIndent: 20,
+                                    color: Colors.white.withOpacity(0.12),
+                                  ),
+                                  Expanded(
+                                    child: ListView.separated(
+                                      physics: const BouncingScrollPhysics(),
+                                      padding: const EdgeInsets.only(bottom: 110),
+                                      itemCount: _foundSongs.length,
+                                      separatorBuilder: (_, __) => Divider(
+                                        height: 1,
+                                        thickness: 0.6,
+                                        indent: 80,
+                                        endIndent: 20,
+                                        color: Colors.white.withOpacity(0.10),
+                                      ),
+                                      itemBuilder: (context, index) {
+                                        final song = _foundSongs[index];
+                                        return ListTile(
+                                          contentPadding: const EdgeInsets.symmetric(
+                                            horizontal: 20.0,
+                                            vertical: 2.0,
+                                          ),
+                                          leading: ClipRRect(
+                                            borderRadius: BorderRadius.circular(8),
+                                            child: QueryArtworkWidget(
+                                              id: song.id,
+                                              type: ArtworkType.AUDIO,
+                                              artworkWidth: 46,
+                                              artworkHeight: 46,
+                                              artworkFit: BoxFit.cover,
+                                              nullArtworkWidget: Container(
+                                                width: 46,
+                                                height: 46,
+                                                color: Colors.white.withOpacity(0.08),
+                                                child: const Icon(
+                                                  Icons.music_note_rounded,
+                                                  color: Colors.white30,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          title: Text(
+                                            song.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            "${song.artist ?? "Desconhecido"} • ${_formatDuration(song.duration)}",
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Colors.white.withOpacity(0.55),
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          trailing: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              FavoriteButton(
+                                                songId: song.id.toString(),
+                                                size: 20,
+                                              ),
+                                              IconButton(
+                                                visualDensity: VisualDensity.compact,
+                                                icon: Icon(
+                                                  Icons.more_vert_rounded,
+                                                  color: Colors.white.withOpacity(0.7),
+                                                  size: 20,
+                                                ),
+                                                onPressed: () =>
+                                                    SongOptionsSheet.show(context, song),
+                                              ),
+                                            ],
+                                          ),
+                                          onTap: () async {
+                                            await _audioHandler.loadPlaylist(_foundSongs);
+                                            await _audioHandler.skipToQueueItem(index);
+                                            if (!context.mounted) return;
+                                            Navigator.pushReplacement(
+                                              context,
+                                              MaterialPageRoute(
+                                                builder: (context) => PlayerScreen(
+                                                  audioHandler: _audioHandler,
+                                                ),
+                                              ),
+                                            );
+                                          },
+                                          onLongPress: () =>
+                                              SongOptionsSheet.show(context, song),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Center(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 80),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        hasQuery
+                                            ? Icons.search_off_rounded
+                                            : Icons.search_rounded,
+                                        color: Colors.white.withOpacity(0.22),
+                                        size: 48,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        hasQuery
+                                            ? "Nenhuma música encontrada"
+                                            : "Digite para pesquisar na biblioteca",
+                                        style: TextStyle(
+                                          color: Colors.white.withOpacity(0.45),
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                  ),
+                ],
+              ),
+            ),
+
+            // MiniPlayer flutuante
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: MiniPlayer(audioHandler: _audioHandler),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

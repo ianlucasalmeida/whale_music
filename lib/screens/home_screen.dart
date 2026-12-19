@@ -7,14 +7,16 @@ import 'package:get_it/get_it.dart';
 import 'package:on_audio_query/on_audio_query.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../services/audio_handler.dart';
-import 'player_screen.dart';
-import 'album_details_screen.dart';
-import 'search_screen.dart';
 import '../widgets/app_drawer.dart';
+import '../widgets/favorite_button.dart';
 import '../widgets/glass_container.dart';
 import '../widgets/mini_player.dart';
 import '../widgets/song_options_sheet.dart';
-import '../widgets/favorite_button.dart';
+import 'album_details_screen.dart';
+import 'artist_details_screen.dart';
+import 'genre_details_screen.dart';
+import 'player_screen.dart';
+import 'search_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -46,11 +48,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final status = await Permission.audio.request();
     if (status.isGranted) {
       final songs = await _audioQuery.querySongs();
-      final albums = await _audioQuery.queryAlbums(sortType: AlbumSortType.ARTIST);
+      final albums =
+          await _audioQuery.queryAlbums(sortType: AlbumSortType.ARTIST);
       final artists = await _audioQuery.queryArtists();
       final genres = await _audioQuery.queryGenres();
 
-      final cleanSongs = songs.where((s) => !s.data.contains('WhatsApp')).toList();
+      final cleanSongs =
+          songs.where((s) => !s.data.contains('WhatsApp')).toList();
       final suggestion = cleanSongs.isNotEmpty
           ? cleanSongs[Random().nextInt(cleanSongs.length)]
           : null;
@@ -84,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: const Color(0xFF0A192F),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
@@ -95,7 +99,10 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Text(
               "Descubra este Artista",
-              style: TextStyle(color: Colors.white.withOpacity(0.65), fontSize: 13),
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.65),
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 16),
             SizedBox(
@@ -109,7 +116,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   artworkFit: BoxFit.cover,
                   nullArtworkWidget: Container(
                     color: Colors.white.withOpacity(0.08),
-                    child: const Icon(Icons.person_rounded, size: 56, color: Colors.white30),
+                    child: const Icon(
+                      Icons.person_rounded,
+                      size: 56,
+                      color: Colors.white30,
+                    ),
                   ),
                 ),
               ),
@@ -127,40 +138,82 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 6),
             Text(
               "${artist.numberOfTracks} músicas • ${artist.numberOfAlbums} álbuns",
-              style: TextStyle(color: Colors.white.withOpacity(0.55), fontSize: 13),
+              style: TextStyle(
+                color: Colors.white.withOpacity(0.55),
+                fontSize: 13,
+              ),
             ),
             const SizedBox(height: 22),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: const Color(0xFF141418),
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 12),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              ),
-              onPressed: () async {
-                Navigator.pop(context);
-                final songs = await _audioQuery.queryAudiosFrom(
-                  AudiosFromType.ARTIST_ID,
-                  artist.id,
-                );
-                if (songs.isNotEmpty) {
-                  await audioHandler.loadPlaylist(songs);
-                  await audioHandler.setShuffleMode(AudioServiceShuffleMode.all);
-                  await audioHandler.skipToQueueItem(0);
-                  if (!mounted) return;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PlayerScreen(audioHandler: audioHandler),
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                TextButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => ArtistDetailsScreen(
+                          artistName: artist.artist,
+                          artistId: artist.id,
+                        ),
+                      ),
+                    );
+                  },
+                  child: Text(
+                    "Ver Artista",
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.8),
+                      fontWeight: FontWeight.w600,
                     ),
-                  );
-                }
-              },
-              child: const Text(
-                "Ouvir Agora",
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
+                  ),
+                ),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFF141418),
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 22,
+                      vertical: 12,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(24),
+                    ),
+                  ),
+                  onPressed: () async {
+                    Navigator.pop(dialogContext);
+                    final songs = await _audioQuery.queryAudiosFrom(
+                      AudiosFromType.ARTIST_ID,
+                      artist.id,
+                    );
+                    if (songs.isNotEmpty) {
+                      await audioHandler.setShuffleMode(
+                        AudioServiceShuffleMode.all,
+                      );
+                      await audioHandler.loadPlaylist(
+                        songs,
+                        initialIndex: 0,
+                        autoPlay: true,
+                      );
+                      if (!mounted) return;
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              PlayerScreen(audioHandler: audioHandler),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text(
+                    "Ouvir Agora",
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -200,7 +253,9 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Stack(
           children: [
             _isLoading
-                ? const Center(child: CircularProgressIndicator(color: Colors.white))
+                ? const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  )
                 : CustomScrollView(
                     physics: const BouncingScrollPhysics(),
                     slivers: [
@@ -244,24 +299,32 @@ class _HomeScreenState extends State<HomeScreen> {
                                         scrollDirection: Axis.horizontal,
                                         physics: const BouncingScrollPhysics(),
                                         child: Row(
-                                          children: HomeViewType.values.map((type) {
-                                            final isSelected = _currentView == type;
+                                          children:
+                                              HomeViewType.values.map((type) {
+                                            final isSelected =
+                                                _currentView == type;
                                             return GestureDetector(
-                                              onTap: () =>
-                                                  setState(() => _currentView = type),
+                                              onTap: () => setState(
+                                                () => _currentView = type,
+                                              ),
                                               child: AnimatedContainer(
-                                                duration:
-                                                    const Duration(milliseconds: 220),
+                                                duration: const Duration(
+                                                  milliseconds: 220,
+                                                ),
                                                 curve: Curves.easeOut,
-                                                margin: const EdgeInsets.symmetric(
-                                                    horizontal: 2),
-                                                padding: const EdgeInsets.symmetric(
+                                                margin:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 2,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
                                                   horizontal: 12,
                                                   vertical: 7,
                                                 ),
                                                 decoration: BoxDecoration(
                                                   color: isSelected
-                                                      ? Colors.white.withOpacity(0.18)
+                                                      ? Colors.white
+                                                          .withOpacity(0.18)
                                                       : Colors.transparent,
                                                   borderRadius:
                                                       BorderRadius.circular(20),
@@ -271,7 +334,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                                   style: TextStyle(
                                                     color: isSelected
                                                         ? Colors.white
-                                                        : Colors.white.withOpacity(0.68),
+                                                        : Colors.white
+                                                            .withOpacity(0.68),
                                                     fontSize: 13,
                                                     fontWeight: isSelected
                                                         ? FontWeight.w700
@@ -295,7 +359,8 @@ class _HomeScreenState extends State<HomeScreen> {
                                         Navigator.push(
                                           context,
                                           MaterialPageRoute(
-                                            builder: (context) => const SearchScreen(),
+                                            builder: (context) =>
+                                                const SearchScreen(),
                                           ),
                                         );
                                       },
@@ -311,14 +376,20 @@ class _HomeScreenState extends State<HomeScreen> {
                               borderRadius: 50,
                               blur: 26,
                               opacity: 0.55,
-                              child: IconButton(
-                                icon: const Icon(
-                                  Icons.casino_rounded,
-                                  color: Colors.white,
-                                  size: 21,
+                              child: SizedBox(
+                                width: 44,
+                                height: 44,
+                                child: IconButton(
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                  icon: const Icon(
+                                    Icons.casino_rounded,
+                                    color: Colors.white,
+                                    size: 21,
+                                  ),
+                                  tooltip: 'Descobrir artista',
+                                  onPressed: _showRandomArtist,
                                 ),
-                                tooltip: 'Descobrir artista',
-                                onPressed: _showRandomArtist,
                               ),
                             ),
                           ],
@@ -406,9 +477,12 @@ class _HomeScreenState extends State<HomeScreen> {
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: () async {
-            await audioHandler.loadPlaylist(_songs);
             final index = _songs.indexWhere((s) => s.id == song.id);
-            if (index != -1) await audioHandler.skipToQueueItem(index);
+            await audioHandler.loadPlaylist(
+              _songs,
+              initialIndex: index != -1 ? index : 0,
+              autoPlay: true,
+            );
             if (!mounted) return;
             Navigator.push(
               context,
@@ -433,7 +507,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       width: 54,
                       height: 54,
                       color: Colors.white.withOpacity(0.08),
-                      child: const Icon(Icons.music_note_rounded, color: Colors.white38),
+                      child: const Icon(
+                        Icons.music_note_rounded,
+                        color: Colors.white38,
+                      ),
                     ),
                   ),
                 ),
@@ -493,7 +570,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(
           child: Padding(
             padding: EdgeInsets.all(32.0),
-            child: Text("Nenhum álbum encontrado", style: TextStyle(color: Colors.white38)),
+            child: Text(
+              "Nenhum álbum encontrado",
+              style: TextStyle(color: Colors.white38),
+            ),
           ),
         ),
       );
@@ -513,7 +593,9 @@ class _HomeScreenState extends State<HomeScreen> {
           return GestureDetector(
             onTap: () => Navigator.push(
               context,
-              MaterialPageRoute(builder: (context) => AlbumDetailsScreen(album: album)),
+              MaterialPageRoute(
+                builder: (context) => AlbumDetailsScreen(album: album),
+              ),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -585,7 +667,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(
           child: Padding(
             padding: EdgeInsets.all(32.0),
-            child: Text("Nenhuma música encontrada", style: TextStyle(color: Colors.white38)),
+            child: Text(
+              "Nenhuma música encontrada",
+              style: TextStyle(color: Colors.white38),
+            ),
           ),
         ),
       );
@@ -606,7 +691,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.white.withOpacity(0.12),
               ),
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 2.0),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 20.0,
+                vertical: 2.0,
+              ),
               leading: ClipRRect(
                 borderRadius: BorderRadius.circular(8),
                 child: QueryArtworkWidget(
@@ -619,7 +707,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: 46,
                     height: 46,
                     color: Colors.white.withOpacity(0.08),
-                    child: const Icon(Icons.music_note_rounded, color: Colors.white30),
+                    child: const Icon(
+                      Icons.music_note_rounded,
+                      color: Colors.white30,
+                    ),
                   ),
                 ),
               ),
@@ -658,13 +749,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               onTap: () async {
-                await audioHandler.loadPlaylist(songs);
-                await audioHandler.skipToQueueItem(index);
+                await audioHandler.loadPlaylist(
+                  songs,
+                  initialIndex: index,
+                  autoPlay: true,
+                );
                 if (!mounted) return;
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (context) => PlayerScreen(audioHandler: audioHandler),
+                    builder: (context) =>
+                        PlayerScreen(audioHandler: audioHandler),
                   ),
                 );
               },
@@ -689,7 +784,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(
           child: Padding(
             padding: EdgeInsets.all(32.0),
-            child: Text("Nenhum artista encontrado", style: TextStyle(color: Colors.white38)),
+            child: Text(
+              "Nenhum artista encontrado",
+              style: TextStyle(color: Colors.white38),
+            ),
           ),
         ),
       );
@@ -710,7 +808,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.white.withOpacity(0.12),
               ),
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 4.0),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 20.0,
+                vertical: 4.0,
+              ),
               leading: CircleAvatar(
                 radius: 23,
                 backgroundColor: Colors.white.withOpacity(0.08),
@@ -751,22 +852,16 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icons.chevron_right_rounded,
                 color: Colors.white.withOpacity(0.35),
               ),
-              onTap: () async {
-                final songs = await _audioQuery.queryAudiosFrom(
-                  AudiosFromType.ARTIST_ID,
-                  artist.id,
-                );
-                if (songs.isNotEmpty) {
-                  await audioHandler.loadPlaylist(songs);
-                  await audioHandler.skipToQueueItem(0);
-                  if (!mounted) return;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PlayerScreen(audioHandler: audioHandler),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => ArtistDetailsScreen(
+                      artistName: artist.artist,
+                      artistId: artist.id,
                     ),
-                  );
-                }
+                  ),
+                );
               },
             ),
             Divider(
@@ -788,7 +883,10 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Center(
           child: Padding(
             padding: EdgeInsets.all(32.0),
-            child: Text("Nenhum gênero encontrado", style: TextStyle(color: Colors.white38)),
+            child: Text(
+              "Nenhum gênero encontrado",
+              style: TextStyle(color: Colors.white38),
+            ),
           ),
         ),
       );
@@ -809,7 +907,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: Colors.white.withOpacity(0.12),
               ),
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 4.0),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 20.0,
+                vertical: 4.0,
+              ),
               leading: Container(
                 width: 44,
                 height: 44,
@@ -817,7 +918,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: Colors.white.withOpacity(0.08),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Icon(Icons.style_rounded, color: Colors.white54, size: 22),
+                child: const Icon(
+                  Icons.style_rounded,
+                  color: Colors.white54,
+                  size: 22,
+                ),
               ),
               title: Text(
                 genre.genre,
@@ -840,22 +945,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 Icons.chevron_right_rounded,
                 color: Colors.white.withOpacity(0.35),
               ),
-              onTap: () async {
-                final songs = await _audioQuery.queryAudiosFrom(
-                  AudiosFromType.GENRE_ID,
-                  genre.id,
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => GenreDetailsScreen(genre: genre),
+                  ),
                 );
-                if (songs.isNotEmpty) {
-                  await audioHandler.loadPlaylist(songs);
-                  await audioHandler.skipToQueueItem(0);
-                  if (!mounted) return;
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => PlayerScreen(audioHandler: audioHandler),
-                    ),
-                  );
-                }
               },
             ),
             Divider(
