@@ -1,12 +1,11 @@
 // lib/widgets/mini_player.dart
 
-import 'package:flutter/material.dart';
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
 import 'package:on_audio_query/on_audio_query.dart';
+import '../screens/player_screen.dart';
 import '../services/audio_handler.dart';
 import 'glass_container.dart';
-import 'favorite_button.dart'; // Importamos nosso novo botão
-import '../screens/player_screen.dart';
 
 class MiniPlayer extends StatelessWidget {
   final MyAudioHandler audioHandler;
@@ -21,84 +20,110 @@ class MiniPlayer extends StatelessWidget {
         final mediaItem = snapshot.data;
         if (mediaItem == null) return const SizedBox.shrink();
 
+        final int songId = int.tryParse(mediaItem.id) ?? 0;
+
         return SafeArea(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (context) => PlayerScreen(audioHandler: audioHandler)),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16.0, 4.0, 16.0, 12.0),
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16.0, 0.0, 16.0, 12.0),
+            child: GestureDetector(
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => PlayerScreen(audioHandler: audioHandler),
+                  ),
+                );
+              },
               child: GlassContainer(
-                borderRadius: 20,
-                child: Container(
-                  height: 70,
-                  padding: const EdgeInsets.symmetric(horizontal: 12.0),
-                  child: Row(
-                    children: [
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: QueryArtworkWidget(
-                          id: int.parse(mediaItem.id),
-                          type: ArtworkType.AUDIO,
-                          artworkWidth: 48,
-                          artworkHeight: 48,
-                          artworkFit: BoxFit.cover,
-                          size: 300,
-                          nullArtworkWidget: Container(
-                            width: 48,
-                            height: 48,
-                            color: Colors.white10,
-                            child: const Icon(Icons.music_note, color: Colors.white54),
+                borderRadius: 32.0,
+                blur: 28.0,
+                opacity: 0.58,
+                padding: const EdgeInsets.symmetric(horizontal: 10.0, vertical: 8.0),
+                child: Row(
+                  children: [
+                    // Capa compacta com cantos suaves
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(22.0),
+                      child: QueryArtworkWidget(
+                        id: songId,
+                        type: ArtworkType.AUDIO,
+                        artworkWidth: 44,
+                        artworkHeight: 44,
+                        artworkFit: BoxFit.cover,
+                        nullArtworkWidget: Container(
+                          width: 44,
+                          height: 44,
+                          color: Colors.white.withOpacity(0.08),
+                          child: const Icon(
+                            Icons.music_note,
+                            color: Colors.white54,
+                            size: 22,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              mediaItem.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              mediaItem.artist ?? "Desconhecido",
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white70, fontSize: 12),
-                            ),
-                          ],
-                        ),
-                      ),
-                      
-                      // O NOVO BOTÃO DE FAVORITO FUNCIONAL ENTRA AQUI
-                      FavoriteButton(songId: mediaItem.id, size: 24),
-                      
-                      StreamBuilder<bool>(
-                        stream: audioHandler.playbackState.map((state) => state.playing),
-                        builder: (context, playSnapshot) {
-                          final playing = playSnapshot.data ?? false;
-                          return IconButton(
-                            icon: Icon(
-                              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    ),
+                    const SizedBox(width: 12),
+
+                    // Título e Artista
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            mediaItem.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
                               color: Colors.white,
-                              size: 28,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: -0.2,
                             ),
-                            onPressed: playing ? audioHandler.pause : audioHandler.play,
-                          );
-                        },
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            mediaItem.artist ?? 'Desconhecido',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.white.withOpacity(0.65),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+
+                    // Controles compactos (Play/Pause e Avançar)
+                    StreamBuilder<bool>(
+                      stream: audioHandler.playbackState
+                          .map((state) => state.playing)
+                          .distinct(),
+                      builder: (context, playSnapshot) {
+                        final playing = playSnapshot.data ?? false;
+                        return IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: Icon(
+                            playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 28,
+                          ),
+                          onPressed: playing ? audioHandler.pause : audioHandler.play,
+                        );
+                      },
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.skip_next_rounded,
+                        color: Colors.white,
+                        size: 26,
+                      ),
+                      onPressed: audioHandler.skipToNext,
+                    ),
+                  ],
                 ),
               ),
             ),

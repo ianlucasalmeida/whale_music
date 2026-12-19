@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
@@ -8,19 +10,11 @@ plugins {
 android {
     namespace = "com.example.whale_music"
     compileSdk = flutter.compileSdkVersion
-    
-    // --- MUDANÇA 1: Define a versão do NDK explicitamente ---
     ndkVersion = "27.0.12077973"
 
-    // --- MUDANÇA 2: Altera a versão do Java para 17 ---
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    // --- MUDANÇA 3: Altera a versão do Kotlin para 17 ---
-    kotlinOptions {
-        jvmTarget = "17"
     }
 
     defaultConfig {
@@ -35,6 +29,12 @@ android {
         release {
             signingConfig = signingConfigs.getByName("debug")
         }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
